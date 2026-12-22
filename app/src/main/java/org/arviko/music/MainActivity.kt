@@ -1,0 +1,343 @@
+package org.arviko.music
+
+import org.arviko.music.ui.LocalAltoInferior
+import org.arviko.music.ui.ventanaBaja
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import org.arviko.music.player.recuperar
+import org.arviko.music.ui.*
+
+internal enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Inicio("Inicio", Ico.Home), Pistas("Pistas", Ico.Note), Artistas("Artistas", Ico.Person), Listas("Listas", Ico.List), Descargas("Descargas", Ico.Download)
+}
+
+private sealed interface Screen {
+    data object Loading : Screen
+    data class Detail(val dest: Dest) : Screen
+    data class Main(val tab: Tab) : Screen
+}
+
+class MainActivity : ComponentActivity() {
+    private val vm: MusicViewModel by viewModels()
+    private val tvm: TelegramViewModel by viewModels()
+    private val cvm: CompartirViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Con el estilo «auto» Android pinta un velo gris detrás de sus botones y el negro deja de ser puro.
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        // Al girar el teléfono llega otra vez el mismo enlace, que ya se abrió.
+        if (savedInstanceState == null) abrirLista(intent)
+        setContent { ArvikoTheme { Root(vm, tvm, cvm) } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        abrirLista(intent)
+    }
+
+    private fun abrirLista(intent: android.content.Intent?) {
+        val enlace = intent?.takeIf { it.action == android.content.Intent.ACTION_VIEW }?.dataString ?: return
+        // Abierta desde «recientes», Android repite el enlace de la última vez.
+        if (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val lista = org.arviko.music.data.EnlaceLista.leer(enlace)
+        if (lista == null) return android.widget.Toast.makeText(this, "Ese enlace no trae una lista de ARVIKO Music.", android.widget.Toast.LENGTH_LONG).show()
+        vm.reproductorAbierto = false
+        vm.modoCarro = false
+        vm.pila.removeAll { it is Dest.ListaRecibida }
+        vm.pila += Dest.ListaRecibida(lista)
+    }
+
+    // Con la app abierta los botones de volumen usan la barra de ARVIKO y no la de Android.
+    // Durante una llamada los botones deben cambiar el volumen de la llamada, no el de la música.
+    private fun esVolumenDeMusica(keyCode: Int) =
+        (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            getSystemService(android.media.AudioManager::class.java).mode == android.media.AudioManager.MODE_NORMAL
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (esVolumenDeMusica(keyCode)) {
+            org.arviko.music.data.Volumen.cambiar(this, keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP, mantenido = event.repeatCount > 0)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        if (esVolumenDeMusica(keyCode)) true else super.onKeyUp(keyCode, event)
+}
+
+@Composable
+private fun Root(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val actividad = context as? android.app.Activity
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        granted = result[audioPermission] == true
+        // Tras negarlo dos veces Android ya no pregunta y el botón no hacía nada: se abre la pantalla de permisos del teléfono.
+        // La primera vez no: cerrar la pregunta sin contestar parece lo mismo, pero Android todavía puede volver a preguntar.
+        val memoria = context.getSharedPreferences("permisos", android.content.Context.MODE_PRIVATE)
+        val yaSeNego = memoria.getBoolean("audio_negado", false)
+        if (!granted) memoria.edit().putBoolean("audio_negado", true).apply()
+        if (!granted && yaSeNego && actividad != null && !actividad.shouldShowRequestPermissionRationale(audioPermission)) runCatching {
+            actividad.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
+        }
+    }
+    LifecycleStartEffect(Unit) {
+        granted = ContextCompat.checkSelfPermission(context, audioPermission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) { vm.refresh(); vm.player.conectar() }
+        onStopOrDispose { }
+    }
+    var bienvenida by rememberSaveable { mutableStateOf(!granted) }
+    LaunchedEffect(granted) { if (granted) vm.refresh() }
+
+    Box(Modifier.fillMaxSize().background(Black)) {
+        // El reproductor grande se dibuja también detrás de la barra de estado; las demás pantallas dejan su hueco.
+        Box(if (bienvenida || !granted) Modifier.fillMaxSize().windowInsetsPadding(aLosLados()).statusBarsPadding() else Modifier.fillMaxSize()) {
+        if (bienvenida) {
+            Bienvenida(granted, { launcher.launch(buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }.toTypedArray()) }) { bienvenida = false }
+        } else if (!granted) {
+            PermissionScreen { launcher.launch(buildList { add(audioPermission); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }.toTypedArray()) }
+        } else {
+            MainContent(vm, tvm, cvm)
+        }
+        }
+    }
+}
+
+@Composable
+private fun PermissionScreen(onAsk: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("ARVIKO Music", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(12.dp))
+        Text("Para mostrar tu música necesito leer los audios del teléfono. Tu música no sale del teléfono.", color = TextSoft)
+        Spacer(Modifier.height(24.dp))
+        PrimaryButton("Permitir") { onAsk() }
+    }
+}
+
+@Composable
+internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewModel) {
+    var tab by rememberSaveable { mutableStateOf(Tab.entries[org.arviko.music.data.Settings.defaultTab.value.coerceIn(0, Tab.entries.lastIndex)]) }
+    val stack = vm.pila
+    val loaded by vm.loaded.collectAsState()
+    val state by vm.player.state.collectAsState()
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(loaded) { if (loaded) { tvm.alAbrirApp(); runCatching { buscarAlAbrir(appContext) } } }
+
+    BackHandler(stack.isNotEmpty()) { stack.removeLastOrNull() }
+
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    var sleeping by remember { mutableStateOf(false) }
+    val open: (Dest) -> Unit = { d -> stack += d }
+    val volver: () -> Unit = { stack.removeLastOrNull() }
+    fun go(t: Tab) { stack.clear(); tab = t; scope.launch { drawer.close() } }
+    fun push(d: Dest) { stack += d; scope.launch { drawer.close() } }
+
+    ModalNavigationDrawer(
+        drawerState = drawer, gesturesEnabled = stack.isEmpty() && !vm.reproductorAbierto && !vm.modoCarro,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = Card, drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp), modifier = Modifier.widthIn(max = 300.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MascotTocable(MascotMood.Greeting, 52.dp)
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Text("ARVIKO Music", style = MaterialTheme.typography.titleLarge)
+                        Text("Tu música, tu ritmo", color = TextSoft, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Tab.entries.forEach { t -> DrawerItem(t.icon, t.label, stack.isEmpty() && t == tab) { go(t) } }
+                HorizontalDivider(color = CardTop, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                DrawerItem(Ico.HeartOutline, "Favoritos") { push(Dest.Favorites) }
+                DrawerItem(Ico.Flame, "Más reproducido") { push(Dest.MostPlayed) }
+                DrawerItem(Ico.Clock, "Historial") { push(Dest.History) }
+                DrawerItem(Ico.Queue, "Cola") { push(Dest.Queue) }
+                DrawerItem(Ico.Gallery, "Álbumes") { push(Dest.Albums) }
+                DrawerItem(Ico.Folder, "Carpetas") { push(Dest.Folders) }
+                HorizontalDivider(color = CardTop, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                DrawerItem(Ico.Search, "Buscar") { push(Dest.Search) }
+                DrawerItem(Ico.Carro, "Modo carro") { vm.modoCarro = true; scope.launch { drawer.close() } }
+                DrawerItem(Ico.Headphones, "Pasar a otro teléfono") { push(Dest.Compartir) }
+                DrawerItem(Ico.Timer, "Temporizador de sueño") { sleeping = true; scope.launch { drawer.close() } }
+                DrawerItem(Ico.Settings, "Ajustes") { push(Dest.Settings) }
+                }
+            }
+        },
+    ) {
+    // «Atrás» lo atiende el último que se registró: por eso cada uno aparece solo cuando su capa está abierta.
+    if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
+    if (sleeping) SleepDialog(vm) { sleeping = false }
+    var altoInferior by remember { mutableIntStateOf(0) }
+    // Con el teclado fuera, el mini reproductor y las pestañas subían con él y tapaban justo el campo en el que se escribe.
+    val teclado = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    CompositionLocalProvider(LocalAltoInferior provides if (teclado) 0.dp else with(LocalDensity.current) { altoInferior.toDp() }) {
+    val vidrio = cristalActivo()
+    val fuente = rememberFuenteCristal()
+    Box(Modifier.fillMaxSize()) {
+        val top = stack.lastOrNull()
+        // La pantalla que sale se vuelve a dibujar con su propio destino: si leyera el estado actual, al terminar la carga intentaría abrir una pestaña llamada «carga» y la app se cerraría.
+        val target: Screen = when {
+            !loaded -> Screen.Loading
+            top != null -> Screen.Detail(top)
+            else -> Screen.Main(tab)
+        }
+        Box(Modifier.fillMaxSize().then(if (vidrio) Modifier.comoFuenteDeCristal(fuente) else Modifier)) {
+        AnimatedContent(
+            target, Modifier.windowInsetsPadding(aLosLados()).statusBarsPadding().imePadding(), label = "pantalla",
+            transitionSpec = {
+                val from = initialState; val to = targetState
+                if (from is Screen.Main && to is Screen.Main) {
+                    val dir = if (to.tab.ordinal >= from.tab.ordinal) 1 else -1
+                    (fadeIn(tween(240)) + slideInHorizontally(tween(240)) { it / 8 * dir }) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { -it / 12 * dir })
+                } else (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 }) togetherWith fadeOut(tween(120))
+            },
+        ) { screen ->
+            when (screen) {
+                Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Mascot(MascotMood.Loading, 150.dp)
+                        Text("Cargando tu música…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Un momento, ARVIKO busca tus canciones", color = TextSoft, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                is Screen.Detail -> when (val d = screen.dest) {
+                    Dest.Actualizaciones -> ActualizacionesScreen(volver)
+                    Dest.Apariencia -> AparienciaScreen(vm, volver)
+                    Dest.Compartir -> CompartirScreen(cvm, vm, onDescargas = { go(Tab.Descargas) }, onBack = volver)
+                    Dest.Queue -> QueueScreen(vm, volver)
+                    Dest.Repetidas -> RepetidasScreen(vm, volver)
+                    is Dest.Resumen -> ResumenScreen(vm, d.periodo, { open(Dest.Logros) }, volver)
+                    Dest.Logros -> LogrosScreen(vm, volver)
+                    Dest.Licencias -> LicenciasScreen(volver)
+                    is Dest.ListaRecibida -> ListaRecibidaScreen(vm, d.lista, open, volver)
+                    Dest.Settings -> SettingsScreen(vm, open, onSleep = { sleeping = true }, onBack = volver)
+                    Dest.Telegram -> TelegramScreen(tvm, { open(Dest.TelegramChat(it.id, it.titulo)) }, volver)
+                    is Dest.TelegramChat -> ChatAudiosScreen(tvm, d.chatId, d.titulo, volver)
+                    Dest.Sound -> SoundScreen(volver)
+                    Dest.Import -> ImportScreen(vm, volver)
+                    Dest.Search -> SearchScreen(vm, open, volver)
+                    Dest.Albums -> AlbumsScreen(vm, open, volver)
+                    Dest.Folders -> FoldersScreen(vm, open, volver)
+                    is Dest.Artist, is Dest.Playlist, Dest.Favorites, Dest.History, Dest.MostPlayed, is Dest.Album, is Dest.Folder, is Dest.Auto -> DetailScreen(d, vm, volver)
+                }
+                is Screen.Main -> when (screen.tab) {
+                    Tab.Inicio -> HomeScreen(vm, open)
+                    Tab.Pistas -> TracksScreen(vm, open)
+                    Tab.Artistas -> ArtistsScreen(vm, open)
+                    Tab.Listas -> ListsScreen(vm, open)
+                    Tab.Descargas -> DescargasTab(tvm, open)
+                }
+            }
+        }
+        }
+
+        val baja = ventanaBaja()
+        // En una ventana baja las pantallas de dentro ya tienen su flecha para volver: las pestañas solo quitarían sitio.
+        val conPestanas = !baja || stack.isEmpty()
+        val juntos = baja && conPestanas && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 480
+        val history by vm.history.collectAsState()
+        val songs by vm.songs.collectAsState()
+        val sinCola = state.queueIds.isEmpty()
+        val pendiente = remember(songs, sinCola, history.firstOrNull()) {
+            if (!sinCola) null else org.arviko.music.player.UltimaCola(appContext).recuperar(vm.songMap())?.let { it.canciones[it.indice] } ?: history.firstOrNull()
+        }
+        val mini: @Composable (Modifier) -> Unit = { m ->
+            AnimatedVisibility(!sinCola || pendiente != null, m, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                MiniPlayer(vm, pendiente, alSeguir = { salto -> vm.player.reanudar(history, salto) }, onOpen = { vm.reproductorAbierto = true }, bajar = { BajarLaQueSuena(tvm, it, chico = true) })
+            }
+        }
+        val pestanas: @Composable (Modifier) -> Unit = { m ->
+            Box(m, contentAlignment = Alignment.Center) {
+                BarraPestanas(Tab.entries.map { it.label to it.icon }, if (stack.isEmpty()) tab.ordinal else -1, { stack.clear(); tab = Tab.entries[it] }, sinNombres = baja)
+            }
+        }
+        if (stack.lastOrNull() != Dest.Import && !teclado) CompositionLocalProvider(LocalFuenteCristal provides if (vidrio) fuente else null) {
+            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { altoInferior = it.height }.windowInsetsPadding(aLosLados())) {
+                // En liso, la lista se apaga antes de llegar a la barra y debajo todo es negro macizo; en cristal las barras flotan y se ve pasar.
+                if (!vidrio) Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Black))))
+                Column(if (vidrio) Modifier else Modifier.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+                    val panel = RoundedCornerShape(18.dp)
+                    if (juntos) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { mini(Modifier) }
+                        pestanas(Modifier.padding(start = 8.dp).width(248.dp).then(if (vidrio) Modifier.cristalO(Black, panel) else Modifier))
+                    } else {
+                        mini(Modifier.padding(start = 8.dp, end = 8.dp, bottom = if (vidrio) 6.dp else 4.dp))
+                        if (conPestanas) pestanas(Modifier.fillMaxWidth().then(if (vidrio) Modifier.padding(horizontal = 8.dp).cristalO(Black, panel) else Modifier))
+                    }
+                    if (vidrio) Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().background(Black).navigationBarsPadding())
+                }
+            }
+        }
+
+        RevisionDeInicio(tvm, atiendeAtras = !vm.reproductorAbierto && !vm.modoCarro)
+
+        AnimatedVisibility(vm.reproductorAbierto, enter = slideInVertically(tween(320)) { it } + fadeIn(), exit = slideOutVertically(tween(260)) { it } + fadeOut()) {
+            // Sin tragarse los toques, tocar la portada pulsaba la canción de la lista que queda debajo.
+            Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+                BackHandler { vm.reproductorAbierto = false }
+                NowPlayingScreen(vm, onBack = { vm.reproductorAbierto = false }, onQueue = { vm.reproductorAbierto = false; stack += Dest.Queue }, onSound = { vm.reproductorAbierto = false; stack += Dest.Sound }, bajar = { BajarLaQueSuena(tvm, it, chico = false) })
+            }
+        }
+
+        AnimatedVisibility(vm.modoCarro, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+            Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+                BackHandler { vm.modoCarro = false }
+                ModoCarro(vm, pendiente, { salto -> vm.player.reanudar(history, salto) }) { vm.modoCarro = false }
+            }
+        }
+
+        // Va después del reproductor grande para que se vea también encima de él.
+        org.arviko.music.ui.BarraVolumen()
+        org.arviko.music.ui.AvisoVolumenAlto()
+    }
+    }
+    }
+}
+
+@Composable
+private fun DrawerItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, elegida: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(FormaFila).background(if (elegida) AzulHondo else Color.Transparent).clickable(onClick = onClick)
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (elegida) ArvikoBlueSoft else TextSoft, modifier = Modifier.size(20.dp))
+        Text(label, Modifier.padding(start = 14.dp), color = if (elegida) ArvikoBlueSoft else TextMain, style = MaterialTheme.typography.titleSmall)
+    }
+}

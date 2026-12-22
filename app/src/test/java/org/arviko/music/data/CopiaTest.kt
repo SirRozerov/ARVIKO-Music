@@ -1,0 +1,107 @@
+package org.arviko.music.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CopiaTest {
+    private val app: Context get() = RuntimeEnvironment.getApplication()
+
+    private fun song(id: Long, titulo: String, archivo: String, ms: Long = 200_000) = Song(id, titulo, "Artista", "Álbum", 1, ms, path = "/storage/emulated/0/Music/$archivo")
+
+    private val viejas = listOf(song(7, "Ojalá", "ojala.mp3"), song(8, "Yolanda", "yolanda.mp3"), song(9, "Se perdió", "perdida.mp3"))
+    // Otro teléfono: números distintos, una cambiada de carpeta y otra con el archivo renombrado.
+    private val nuevas = listOf(song(101, "Ojalá", "Telegram/ojala.mp3"), song(102, "YOLANDA", "Pablo - Yolanda.mp3", 201_000), song(103, "Otra", "otra.mp3"))
+
+    private fun biblioteca(archivo: String): Library {
+        app.getDatabasePath("music.db").delete()
+        app.filesDir.resolve(archivo).deleteRecursively()
+        return Library(app)
+    }
+
+    private suspend fun llena(): ByteArray {
+        val lib = biblioteca("x")
+        val dao = lib.dao
+        val foto = File(app.filesDir, "f.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val a = dao.insert(PlaylistEntity(name = "Trova", coverPath = foto.path)); dao.appendToPlaylist(a, listOf(8, 7, 9))
+        val b = dao.insert(PlaylistEntity(name = "Trova")); dao.appendToPlaylist(b, listOf(7))
+        dao.insert(PlaylistEntity(name = "Vacía"))
+        dao.addFavorite(Favorite(7, 1234))
+        dao.addPlay(Play(songId = 7, playedAt = 1000, listenedMs = 50)); dao.addPlay(Play(songId = 9, playedAt = 2000))
+        dao.putSongEdit(SongEdit(8, "Yolanda", "Pablo", "Mi álbum", "Trova", "1970", "2", "", "", foto.path))
+        Letras.guardar(app, 7, "[00:01]Ojalá que las hojas")
+        val salida = ByteArrayOutputStream()
+        Copia(app, lib).escribir(salida, viejas)
+        lib.db.close()
+        File(app.filesDir, "letras").deleteRecursively()
+        return salida.toByteArray()
+    }
+
+    @Test fun pasaTodoAOtroTelefonoYRepetirNoDuplica() = runBlocking {
+        val zip = llena()
+        val lib = biblioteca("letras")
+        val dao = lib.dao
+        val copia = Copia(app, lib)
+        assertEquals(ResultadoCopia(3, 1, 1, 1, 1), copia.leer(ByteArrayInputStream(zip), nuevas))
+        val listas = dao.playlists().first()
+        assertEquals(setOf("Trova", "Vacía"), listas.map { it.name }.toSet())
+        assertEquals(listOf(listOf(102L, 101L), listOf(101L)), listas.filter { it.name == "Trova" }.sortedBy { it.id }.map { dao.songIds(it.id) })
+        assertArrayEquals(byteArrayOf(1, 2, 3), File(listas.first { it.coverPath != null }.coverPath!!).readBytes())
+        assertEquals(listOf(Favorite(101, 1234)), dao.todasLasFavoritas())
+        assertEquals(listOf(Triple(101L, 1000L, 50L)), dao.allPlays().first().map { Triple(it.songId, it.playedAt, it.listenedMs) })
+        assertEquals("Mi álbum", dao.songEdit(102)!!.album)
+        assertTrue(Letras.texto(app, 101).contains("Ojalá que las hojas"))
+
+        assertEquals(ResultadoCopia(0, 0, 0, 0, 1), copia.leer(ByteArrayInputStream(zip), nuevas))
+        assertEquals(3, dao.playlists().first().size)
+        lib.db.close()
+    }
+
+    @Test fun noPisaLoQueYaHay() = runBlocking {
+        val zip = llena()
+        val lib = biblioteca("letras")
+        val dao = lib.dao
+        val id = dao.insert(PlaylistEntity(name = "Trova")); dao.appendToPlaylist(id, listOf(103, 101))
+        dao.putSongEdit(SongEdit(102, "El mío", "", "", "", "", "", "", "", null))
+        Letras.guardar(app, 101, "La mía")
+        Copia(app, lib).leer(ByteArrayInputStream(zip), nuevas)
+        assertEquals(listOf(103L, 101L, 102L), dao.songIds(id))
+        assertEquals("El mío", dao.songEdit(102)!!.title)
+        assertEquals("La mía", Letras.texto(app, 101))
+        lib.db.close()
+    }
+
+    @Test fun losArchivosMalosSeRechazanSinTocarNada() = runBlocking {
+        val zip = llena()
+        val lib = biblioteca("letras")
+        val otro = ByteArrayOutputStream().also { s -> ZipOutputStream(s).use { it.putNextEntry(ZipEntry("../../malo.txt")); it.write(1); it.closeEntry() } }.toByteArray()
+        val futura = ByteArrayOutputStream().also { s -> ZipOutputStream(s).use { it.putNextEntry(ZipEntry("datos.json")); it.write("""{"app":"arviko-music","version":99}""".toByteArray()); it.closeEntry() } }.toByteArray()
+        for (malo in listOf(ByteArray(0), byteArrayOf(9, 9, 9), otro, futura, zip.copyOf(zip.size / 3))) {
+            try { Copia(app, lib).leer(ByteArrayInputStream(malo), nuevas); fail("aceptó un archivo malo") } catch (e: CopiaNoValida) { }
+        }
+        assertEquals(0, lib.dao.playlists().first().size)
+        lib.db.close()
+    }
+
+    @Test fun unZipLlenoDeRellenoSeRechaza() = runBlocking {
+        val relleno = java.io.ByteArrayOutputStream().also { b -> ZipOutputStream(b).use { z -> z.putNextEntry(ZipEntry("otra-cosa.bin")); val cero = ByteArray(1024 * 1024); repeat(9) { z.write(cero) }; z.closeEntry() } }.toByteArray()
+        assertTrue(relleno.size < 100_000)
+        try { Copia(app, biblioteca("relleno")).leer(ByteArrayInputStream(relleno), emptyList()); org.junit.Assert.fail() } catch (e: CopiaNoValida) { assertTrue(e.message!!.contains("grande")) }
+    }
+}

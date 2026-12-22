@@ -1,0 +1,25 @@
+.gradle/
+.kotlin/
+build/
+.cxx/
+*.iml
+.idea/
+local.properties
+__pycache__/
+
+# Llaves y claves: nunca a Git
+*.jks
+*.keystore
+*.properties.bak
+telegram.properties
+firma*.properties
+
+# TDLib compilada: se consigue aparte (ver CONTRIBUTING.md)
+/tdlib/
+
+# Versiones y trabajo interno
+/entregas/
+/lanzamiento/
+/salidas-prueba/
+/.revision/
+*.apk
