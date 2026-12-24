@@ -5,8 +5,21 @@ from PIL import Image, ImageDraw
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DE, A = os.path.join(RAIZ, "app/build/capturas"), os.path.join(RAIZ, "docs/img")
-PANTALLAS = {"app-Inicio": "inicio", "app-reproductor": "reproductor", "app-letra": "letra", "app-carro": "carro",
-             "app-Pistas": "pistas", "app-Listas": "listas", "app-numeros": "numeros", "app-descargas-llena": "descargas"}
+# Antes hay que sacar las capturas de colores: FONDO=Claro COLOR=Azul, FONDO=Claro COLOR=Verde y FONDO=Oscuro COLOR=Morado.
+PANTALLAS = {
+    "app-Claro-Azul-Inicio": "inicio",
+    "app-reproductor": "reproductor",
+    "app-letra": "letra",
+    "app-Claro-Verde-Pistas": "pistas",
+    "app-Claro-Verde-apariencia": "colores",
+    "app-Oscuro-Morado-Listas": "listas",
+    "app-cola": "cola",
+    "app-carro": "carro",
+    "app-Oscuro-Morado-numeros": "numeros",
+    "app-Claro-Azul-descargas-llena": "descargas",
+    "app-compartir": "compartir",
+    "app-Inicio": "inicio-negro",
+}
 MASCOTA = {"Dancing": "baila", "Loading": "disco", "Searching": "busca", "Sleeping": "duerme", "Celebrate": "celebra"}
 
 

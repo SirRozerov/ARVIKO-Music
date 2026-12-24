@@ -36,17 +36,22 @@ anuncios y **todo se queda en tu teléfono**.
 ## Capturas
 
 <div align="center">
-<img src="docs/img/inicio.png" width="200" alt="Inicio: mezclas, escuchado recientemente y destacadas de la semana">
-<img src="docs/img/reproductor.png" width="200" alt="Reproductor: portada grande, ondas de la canción y la mascota bailando con la letra">
+<img src="docs/img/inicio.png" width="200" alt="Inicio en modo claro, con mezclas, escuchado recientemente y destacadas de la semana">
+<img src="docs/img/reproductor.png" width="200" alt="Reproductor con los colores de la portada y ARVIKO cantando con su micrófono">
 <img src="docs/img/letra.png" width="200" alt="Letra que avanza con la canción">
-<img src="docs/img/carro.png" width="200" alt="Modo carro: botones enormes y letra grande">
+<img src="docs/img/pistas.png" width="200" alt="Todas las canciones con su portada, en modo claro y verde">
 
-<img src="docs/img/pistas.png" width="200" alt="Pistas: todas las canciones con su portada">
-<img src="docs/img/listas.png" width="200" alt="Listas: favoritos, historial y listas que se hacen solas">
-<img src="docs/img/numeros.png" width="200" alt="Tus números: lo más escuchado de la semana y los logros">
-<img src="docs/img/descargas.png" width="200" alt="Descargas: canciones nuevas de tus canales de Telegram">
+<img src="docs/img/colores.png" width="200" alt="Fondo negro, oscuro o claro y diez colores para elegir">
+<img src="docs/img/listas.png" width="200" alt="Favoritos, historial, tus listas y las que se hacen solas, en oscuro y morado">
+<img src="docs/img/cola.png" width="200" alt="La Cola con el orden en que van a sonar y el botón para guardarla como lista">
+<img src="docs/img/carro.png" width="200" alt="Modo carro con botones muy grandes">
 
-<sub>Inicio · Reproductor · Letra · Modo carro · Pistas · Listas · Tus números · Descargas.<br>
+<img src="docs/img/numeros.png" width="200" alt="Lo más escuchado de la semana y los logros">
+<img src="docs/img/descargas.png" width="200" alt="Canciones nuevas de canales y grupos de Telegram">
+<img src="docs/img/compartir.png" width="200" alt="Una imagen con la portada y las líneas de la letra que elijas">
+<img src="docs/img/inicio-negro.png" width="200" alt="Inicio con el fondo negro puro">
+
+<sub>Inicio · Reproductor · Letra · Pistas · Tus colores · Listas · Cola · Modo carro · Tus números · Descargas · Compartir canción · Inicio, en negro.<br>
 <b>Imágenes ilustrativas</b>: las canciones, los artistas, las portadas, las letras y los canales son inventados.</sub>
 </div>
 

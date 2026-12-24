@@ -178,9 +178,9 @@ class CapturasTest {
         val estado = flujo<org.arviko.music.player.PlayerState>(app.player, "_state")
         estado.value = org.arviko.music.player.PlayerState(1, true, canciones.map { it.id }, 0, false, 0, 170_000, "FLAC · 912 kbps · 44,1 kHz"); fingirPosicion(87_000)
         kotlinx.coroutines.runBlocking {
-            app.library.dao.insert(org.arviko.music.data.PlaylistEntity(name = "Para correr")); app.library.dao.appendToPlaylist(1, listOf(1, 2, 3))
+            for ((n, c) in listOf("Para correr" to listOf(1L, 2, 3, 4, 7, 11), "Noches de lluvia" to listOf(20L, 5, 9, 1), "Fiesta en el patio" to listOf(11L, 13, 8, 15, 6))) app.library.dao.appendToPlaylist(app.library.dao.insert(org.arviko.music.data.PlaylistEntity(name = n)), c)
             app.library.dao.addFavorite(org.arviko.music.data.Favorite(1, 1))
-            for (i in 0 until 30) app.library.dao.addPlay(org.arviko.music.data.Play(songId = (i % 7) + 1L, playedAt = System.currentTimeMillis() - i * 5_000_000L, listenedMs = 170_000))
+            for (i in 0 until 30) app.library.dao.addPlay(org.arviko.music.data.Play(songId = (i % 7) + 1L, playedAt = java.time.LocalDate.now().minusDays(1L + i % 3).atTime(20, i).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), listenedMs = 170_000))
             org.arviko.music.data.Letras.guardar(app, 1, "[00:00.00]Huele a café la mañana\n[00:40.00]la lluvia toca el portal\n[01:20.00]y en el vapor de la taza\n[01:26.00]dibujo un barco de sal\n[01:32.00]Que llueva, que llueva más\n[01:38.00]que no hay prisa por salir\n[01:44.00]si la ciudad se va flotando\n[01:50.00]yo me quedo por aquí")
         }
         fun <T> vacio(c: Class<T>): T { val u = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null) as sun.misc.Unsafe; @Suppress("UNCHECKED_CAST") return u.allocateInstance(c) as T }
