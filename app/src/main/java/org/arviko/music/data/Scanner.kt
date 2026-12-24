@@ -57,7 +57,7 @@ object Scanner {
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
-        ) + listOfNotNull(folderColumn, MediaStore.Audio.Media.DATE_MODIFIED, MediaStore.Audio.Media.DISPLAY_NAME)
+        ) + listOfNotNull(folderColumn, MediaStore.Audio.Media.TRACK, MediaStore.Audio.Media.DATE_MODIFIED, MediaStore.Audio.Media.DISPLAY_NAME)
         val minMs = if (!todo && Settings.hideShort.value) Settings.minSeconds.value * 1000L else 0L
         val excluded = Settings.excluded.value
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
@@ -66,10 +66,11 @@ object Scanner {
             arrayOf(minMs.toString()), "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
         )?.use { c ->
             val cambio = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+            val pista = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             while (c.moveToNext()) {
                 if (!todo && folderColumn != null && c.getString(7) in excluded) continue
                 val artist = c.getString(2)?.takeUnless { it == "<unknown>" }?.let(::conTildes) ?: "Artista desconocido"
-                result += Song(c.getLong(0), c.getString(1)?.let(::conTildes) ?: "Sin título", artist, c.getString(3)?.let(::conTildes) ?: "", c.getLong(4), c.getLong(5), c.getLong(6), pathOf(c), modifiedAt = c.getLong(cambio))
+                result += Song(c.getLong(0), c.getString(1)?.let(::conTildes) ?: "Sin título", artist, c.getString(3)?.let(::conTildes) ?: "", c.getLong(4), c.getLong(5), c.getLong(6), pathOf(c), modifiedAt = c.getLong(cambio), pista = c.getInt(pista))
             }
         }
         return result

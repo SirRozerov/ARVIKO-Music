@@ -17,10 +17,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -61,16 +64,25 @@ class MainActivity : ComponentActivity() {
         // Con el estilo «auto» Android pinta un velo gris detrás de sus botones y el negro deja de ser puro.
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // Al girar el teléfono llega otra vez el mismo enlace, que ya se abrió.
-        if (savedInstanceState == null) abrirLista(intent)
-        setContent { ArvikoTheme { Root(vm, tvm, cvm) } }
+        if (savedInstanceState == null) abrirLoQueLlega(intent)
+        setContent {
+            val paleta = paletaElegida()
+            SideEffect { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(paleta.fondo.toArgb())) }
+            ArvikoTheme(paleta) { Root(vm, tvm, cvm) }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        abrirLista(intent)
+        abrirLoQueLlega(intent)
     }
 
-    private fun abrirLista(intent: android.content.Intent?) {
+    private fun abrirLoQueLlega(intent: android.content.Intent?) {
+        val audio = intent?.takeIf { it.action == android.content.Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "content" }
+        if (audio != null) {
+            if (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) vm.abrirAudio(audio)
+            return
+        }
         val enlace = intent?.takeIf { it.action == android.content.Intent.ACTION_VIEW }?.dataString ?: return
         // Abierta desde «recientes», Android repite el enlace de la última vez.
         if (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
@@ -83,21 +95,9 @@ class MainActivity : ComponentActivity() {
     }
 
     // Con la app abierta los botones de volumen usan la barra de ARVIKO y no la de Android.
-    // Durante una llamada los botones deben cambiar el volumen de la llamada, no el de la música.
-    private fun esVolumenDeMusica(keyCode: Int) =
-        (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
-            getSystemService(android.media.AudioManager::class.java).mode == android.media.AudioManager.MODE_NORMAL
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = org.arviko.music.data.Volumen.tecla(this, event) || super.onKeyDown(keyCode, event)
 
-    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
-        if (esVolumenDeMusica(keyCode)) {
-            org.arviko.music.data.Volumen.cambiar(this, keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP, mantenido = event.repeatCount > 0)
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
-    }
-
-    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        if (esVolumenDeMusica(keyCode)) true else super.onKeyUp(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean = org.arviko.music.data.Volumen.tecla(this, event) || super.onKeyUp(keyCode, event)
 }
 
 @Composable
@@ -122,8 +122,18 @@ private fun Root(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewM
         if (granted) { vm.refresh(); vm.player.conectar() }
         onStopOrDispose { }
     }
+    val deFondo by org.arviko.music.data.Settings.acentoDelFondo.collectAsState()
+    val ambito = rememberCoroutineScope()
+    LifecycleStartEffect(deFondo) {
+        val mirar = if (!deFondo) null else ambito.launch(kotlinx.coroutines.Dispatchers.IO) { colorDelFondoDePantalla(context)?.let { org.arviko.music.data.Settings.setAcentoVisto(it.toArgb()) } }
+        onStopOrDispose { mirar?.cancel() }
+    }
+    val conColor by org.arviko.music.data.Settings.coloresPortada.collectAsState()
+    BarrasDelSistema(claras = LocalPaleta.current.clara && !vm.modoCarro && !(vm.reproductorAbierto && conColor), (context as? android.app.Activity)?.window)
     var bienvenida by rememberSaveable { mutableStateOf(!granted) }
-    LaunchedEffect(granted) { if (granted) vm.refresh() }
+    val yaPermitido = remember { granted }
+    // Con el permiso dado de antes ya lee la música el arranque; leerla dos veces hacía más lento abrir la app.
+    LaunchedEffect(granted) { if (granted && !yaPermitido) vm.refresh() }
 
     Box(Modifier.fillMaxSize().background(Black)) {
         // El reproductor grande se dibuja también detrás de la barra de estado; las demás pantallas dejan su hueco.
@@ -208,6 +218,9 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
     CompositionLocalProvider(LocalAltoInferior provides if (teclado) 0.dp else with(LocalDensity.current) { altoInferior.toDp() }) {
     val vidrio = cristalActivo()
     val fuente = rememberFuenteCristal()
+    val crece = remember { PortadaQueCrece() }
+    val quieta = sinAnimaciones()
+    CompositionLocalProvider(LocalPortadaQueCrece provides crece) {
     Box(Modifier.fillMaxSize()) {
         val top = stack.lastOrNull()
         // La pantalla que sale se vuelve a dibujar con su propio destino: si leyera el estado actual, al terminar la carga intentaría abrir una pestaña llamada «carga» y la app se cerraría.
@@ -253,7 +266,8 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                     Dest.Search -> SearchScreen(vm, open, volver)
                     Dest.Albums -> AlbumsScreen(vm, open, volver)
                     Dest.Folders -> FoldersScreen(vm, open, volver)
-                    is Dest.Artist, is Dest.Playlist, Dest.Favorites, Dest.History, Dest.MostPlayed, is Dest.Album, is Dest.Folder, is Dest.Auto -> DetailScreen(d, vm, volver)
+                    is Dest.Artist, is Dest.Playlist, Dest.Favorites, Dest.History, Dest.MostPlayed, is Dest.Album, is Dest.Folder, is Dest.Auto -> DetailScreen(d, vm, open, volver)
+                    is Dest.AnadirALista -> AnadirCancionesScreen(vm, d.id, volver)
                 }
                 is Screen.Main -> when (screen.tab) {
                     Tab.Inicio -> HomeScreen(vm, open)
@@ -289,9 +303,10 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
         if (stack.lastOrNull() != Dest.Import && !teclado) CompositionLocalProvider(LocalFuenteCristal provides if (vidrio) fuente else null) {
             Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { altoInferior = it.height }.windowInsetsPadding(aLosLados())) {
                 // En liso, la lista se apaga antes de llegar a la barra y debajo todo es negro macizo; en cristal las barras flotan y se ve pasar.
-                if (!vidrio) Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Black))))
+                if (!vidrio) Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(listOf(Black.copy(alpha = 0f), Black))))
                 Column(if (vidrio) Modifier else Modifier.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
                     val panel = RoundedCornerShape(18.dp)
+                    AvisoDeshacer(vm)
                     if (juntos) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { mini(Modifier) }
                         pestanas(Modifier.padding(start = 8.dp).width(248.dp).then(if (vidrio) Modifier.cristalO(Black, panel) else Modifier))
@@ -307,9 +322,16 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
 
         RevisionDeInicio(tvm, atiendeAtras = !vm.reproductorAbierto && !vm.modoCarro)
 
-        AnimatedVisibility(vm.reproductorAbierto, enter = slideInVertically(tween(320)) { it } + fadeIn(), exit = slideOutVertically(tween(260)) { it } + fadeOut()) {
+        val viaja = crece.puede && !quieta
+        AnimatedVisibility(
+            vm.reproductorAbierto,
+            enter = if (viaja) EnterTransition.None else slideInVertically(tween(320)) { it } + fadeIn(),
+            exit = if (viaja) ExitTransition.None else slideOutVertically(tween(260)) { it } + fadeOut(),
+        ) {
+            val avance = transition.animateFloat({ tween(if (!viaja) 0 else if (targetState == EnterExitState.Visible) 380 else 300, easing = FastOutSlowInEasing) }, label = "portada que crece") { if (it == EnterExitState.Visible || !viaja) 1f else 0f }
+            DisposableEffect(avance) { crece.avance = avance; onDispose { crece.avance = null } }
             // Sin tragarse los toques, tocar la portada pulsaba la canción de la lista que queda debajo.
-            Box(Modifier.fillMaxSize().background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
                 BackHandler { vm.reproductorAbierto = false }
                 NowPlayingScreen(vm, onBack = { vm.reproductorAbierto = false }, onQueue = { vm.reproductorAbierto = false; stack += Dest.Queue }, onSound = { vm.reproductorAbierto = false; stack += Dest.Sound }, bajar = { BajarLaQueSuena(tvm, it, chico = false) })
             }
@@ -325,6 +347,7 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
         // Va después del reproductor grande para que se vea también encima de él.
         org.arviko.music.ui.BarraVolumen()
         org.arviko.music.ui.AvisoVolumenAlto()
+    }
     }
     }
     }

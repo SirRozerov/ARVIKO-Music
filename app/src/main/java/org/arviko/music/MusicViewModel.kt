@@ -29,6 +29,8 @@ sealed interface EstadoCopia {
     data class Fallo(val texto: String) : EstadoCopia
 }
 
+class Deshacer(val texto: String, val hacer: () -> Unit)
+
 class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val library = (app as App).library
     private val dao = library.dao
@@ -74,6 +76,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     fun songsOf(playlistId: Long, items: List<PlaylistItem>, all: Map<Long, Song>): List<Song> =
         items.filter { it.playlistId == playlistId }.sortedBy { it.position }.mapNotNull { all[it.songId] }
 
+    fun cancionesPorLista(items: List<PlaylistItem>, all: Map<Long, Song>): Map<Long, List<Song>> =
+        items.groupBy { it.playlistId }.mapValues { (_, suyas) -> suyas.sortedBy { it.position }.mapNotNull { all[it.songId] } }
+
     private var mapa: Pair<List<Song>, Map<Long, Song>> = emptyList<Song>() to emptyMap()
 
     // Se calcula de la lista actual: [byId] se llena un instante después y las pantallas recién abiertas salían vacías.
@@ -84,7 +89,25 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** También las de Telegram que suenan sin estar guardadas. */
-    fun cancion(id: Long?): Song? = id?.let { songMap()[it] ?: org.arviko.music.telegram.SinGuardar.cancion(it) }
+    fun cancion(id: Long?): Song? = id?.let { songMap()[it] ?: org.arviko.music.data.Abiertas.cancion(it) ?: org.arviko.music.telegram.SinGuardar.cancion(it) }
+
+    private var abriendo: kotlinx.coroutines.Job? = null
+
+    fun abrirAudio(uri: android.net.Uri) {
+        abriendo?.cancel()
+        abriendo = viewModelScope.launch {
+            val s = org.arviko.music.data.Abiertas.abrir(getApplication(), uri, library)
+            if (s == null) { android.widget.Toast.makeText(getApplication(), "No pude abrir ese audio.", android.widget.Toast.LENGTH_LONG).show(); return@launch }
+            player.play(listOf(s), 0)
+            modoCarro = false
+            reproductorAbierto = true
+        }
+    }
+
+    fun albumDe(song: Song): org.arviko.music.ui.Dest.Album {
+        val a = org.arviko.music.data.albumesDe(songs.value.filter { it.album == song.album }).firstOrNull { song.id in it.ids }
+        return org.arviko.music.ui.Dest.Album(a?.nombre ?: song.album.ifBlank { org.arviko.music.data.SIN_ALBUM }, a?.ids ?: setOf(song.id))
+    }
 
     fun refresh() = viewModelScope.launch { runCatching { library.repararFechas(); library.refresh() } }
 
@@ -114,6 +137,8 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         if (song.id in favoriteIds.value) dao.removeFavorite(song.id) else dao.addFavorite(Favorite(song.id, System.currentTimeMillis()))
     }
 
+    init { viewModelScope.launch(Dispatchers.IO) { runCatching { org.arviko.music.data.Abiertas.limpiar(getApplication()) } } }
+
     fun createPlaylist(name: String, songs: List<Song> = emptyList()) = viewModelScope.launch { crearLista(name, songs) }
 
     suspend fun crearLista(nombre: String, canciones: List<Song>): Long {
@@ -139,8 +164,32 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addToPlaylist(playlistId: Long, songs: List<Song>) = viewModelScope.launch { dao.appendToPlaylist(playlistId, songs.map { it.id }) }
-    fun removeFromPlaylist(playlistId: Long, quitar: Set<org.arviko.music.data.EnLista>) = viewModelScope.launch { dao.removeFromPlaylist(playlistId, quitar) }
+    fun addToPlaylist(playlistId: Long, songs: List<Song>) = viewModelScope.launch { dao.ponerDePrimeras(playlistId, songs.map { it.id }) }
+    fun removeFromPlaylist(playlistId: Long, quitar: Set<org.arviko.music.data.EnLista>) = viewModelScope.launch {
+        val antes = dao.songIds(playlistId)
+        dao.removeFromPlaylist(playlistId, quitar)
+        deshacer.value = Deshacer(if (quitar.size == 1) "Quitada de la lista" else "${quitar.size} quitadas de la lista") { viewModelScope.launch { dao.ponerCanciones(playlistId, antes) } }
+    }
+
+    val deshacer = kotlinx.coroutines.flow.MutableStateFlow<Deshacer?>(null)
+
+    fun quitarDeLaCola(indice: Int) = conColaDeshacible("Quitada de la cola") { player.removeAt(indice) }
+    fun limpiarCola() = conColaDeshacible("Cola vacía") { player.clearQueue() }
+
+    private fun conColaDeshacible(texto: String, hacer: () -> Unit) {
+        val antes = player.state.value
+        val canciones = antes.queueIds.mapNotNull(::cancion)
+        val posicion = player.position()
+        hacer()
+        // Si falta alguna canción los puestos no cuadran: mejor no ofrecer una vuelta atrás que saldría distinta.
+        if (canciones.size == antes.queueIds.size && canciones.isNotEmpty()) deshacer.value = Deshacer(texto) { player.restaurar(canciones, antes.currentIndex, posicion, antes.isPlaying, antes.recorrido) }
+    }
+
+    fun irA(destino: org.arviko.music.ui.Dest) { reproductorAbierto = false; if (pila.lastOrNull() != destino) pila += destino }
+
+    fun trasBorrar(songs: List<Song>) { player.quitar(songs.map { it.id }); refresh() }
+    fun ordenarCanciones(playlistId: Long, orden: List<org.arviko.music.data.EnLista>) = viewModelScope.launch { dao.ordenarCanciones(playlistId, orden) }
+    fun ordenarListas(ids: List<Long>) = viewModelScope.launch { dao.ordenarListas(ids) }
     fun renamePlaylist(id: Long, name: String) = viewModelScope.launch { dao.rename(id, name.trim()) }
     fun deletePlaylist(id: Long) = viewModelScope.launch { dao.clearItems(id); dao.deletePlaylist(id) }
     fun clearHistory() = viewModelScope.launch { dao.clearHistory() }

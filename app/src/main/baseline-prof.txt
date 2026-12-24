@@ -1,0 +1,9 @@
+# Lo que se usa al abrir la app y al recorrer listas: Android lo deja preparado y no va a tirones las primeras veces.
+HSPLorg/arviko/music/*;->**(**)**
+HSPLorg/arviko/music/ui/**;->**(**)**
+HSPLorg/arviko/music/data/**;->**(**)**
+HSPLorg/arviko/music/player/**;->**(**)**
+Lorg/arviko/music/*;
+Lorg/arviko/music/ui/**;
+Lorg/arviko/music/data/**;
+Lorg/arviko/music/player/**;

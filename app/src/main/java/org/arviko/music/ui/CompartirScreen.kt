@@ -139,7 +139,7 @@ private fun ElegirCanciones(vm: CompartirViewModel, music: MusicViewModel, error
                         .clickable { vm.alternar(s.id) }.heightIn(min = 54.dp).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Color(0xFF28303F)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Riel), contentAlignment = Alignment.Center) {
                         if (elegida) Icon(Ico.Check, "Elegida", tint = Color.White, modifier = Modifier.size(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
@@ -213,7 +213,7 @@ private fun Recibir(vm: CompartirViewModel, onDescargas: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (ya) Icon(Ico.Check, "Ya la tienes", tint = ArvikoBlueSoft, modifier = Modifier.padding(end = 14.dp).size(22.dp))
-                    else Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Color(0xFF28303F)), contentAlignment = Alignment.Center) {
+                    else Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Riel), contentAlignment = Alignment.Center) {
                         if (elegida) Icon(Ico.Check, "Elegida", tint = Color.White, modifier = Modifier.size(14.dp))
                     }
                     Column(Modifier.weight(1f)) {

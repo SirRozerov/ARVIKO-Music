@@ -38,7 +38,7 @@ fun codigoNuevo(r: SecureRandom = SecureRandom()) = (1..6).map { LETRAS[r.nextIn
  */
 class ServidorCompartir(private val origen: OrigenArchivos, val codigo: String = codigoNuevo()) {
     private val fallos = java.util.concurrent.ConcurrentHashMap<String, Int>()
-    private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(MAX_A_LA_VEZ))
     private var socket: ServerSocket? = null
     var puerto: Int = 0
         private set
@@ -182,6 +182,8 @@ $filas</body></html>"""
     companion object {
         internal const val MAX_FALLOS = 30
         private const val MAX_CABECERAS = 100
+        // Uno espera llamadas y el resto atiende: sin tope, alguien en el mismo Wi-Fi podía dejar la app sin hilos abriendo conexiones.
+        private const val MAX_A_LA_VEZ = 13
 
         /** Direcciones de este teléfono en el Wi-Fi o en su punto de acceso. */
         fun direcciones(): List<String> = runCatching {

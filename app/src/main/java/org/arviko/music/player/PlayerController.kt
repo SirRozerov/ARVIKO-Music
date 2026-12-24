@@ -22,7 +22,13 @@ data class PlayerState(
     val durationMs: Long = 0,
     val audioInfo: String = "",
     val error: String? = null,
-)
+    private val orden: List<Int> = emptyList(),
+) {
+    /** Puestos de [queueIds] en el orden en que van a sonar. */
+    val recorrido: List<Int> get() = if (orden.size == queueIds.size) orden else queueIds.indices.toList()
+    /** En qué lugar del recorrido va la que suena, desde 0. */
+    val puesto: Int get() = recorrido.indexOf(currentIndex)
+}
 
 class PlayerController(private val context: Context) {
     private var controller: MediaController? = null
@@ -38,10 +44,13 @@ class PlayerController(private val context: Context) {
     private val _sleep = MutableStateFlow<String?>(null)
     val sleep: StateFlow<String?> = _sleep
 
-    private fun clearSleep() { handler.removeCallbacks(stopRunnable); tracksLeft = 0; _sleep.value = null }
-    fun cancelSleep() = clearSleep()
-    fun sleepInMinutes(min: Int) { clearSleep(); handler.postDelayed(stopRunnable, min * 60_000L); _sleep.value = "hasta las " + java.text.SimpleDateFormat("H:mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + min * 60_000L)) }
-    fun sleepAfterTracks(n: Int) { clearSleep(); tracksLeft = n; _sleep.value = textoPistas(n) }
+    // La pausa tarda un momento en llegar al reproductor: si el volumen volviera ya, se oiría un golpe justo al dormirse.
+    private val devolverVolumen = Runnable { Dormir.plan.value = null }
+    private fun clearSleep() { handler.removeCallbacks(stopRunnable); tracksLeft = 0; _sleep.value = null; handler.removeCallbacks(devolverVolumen); handler.postDelayed(devolverVolumen, 900) }
+    private fun planear(plan: PlanDeSueno?) { handler.removeCallbacks(devolverVolumen); Dormir.plan.value = plan }
+    fun cancelSleep() { clearSleep(); planear(null) }
+    fun sleepInMinutes(min: Int) { clearSleep(); planear(PlanDeSueno.ALaHora(android.os.SystemClock.elapsedRealtime() + min * 60_000L, min * 60_000L)); handler.postDelayed(stopRunnable, min * 60_000L); _sleep.value = "hasta las " + java.text.SimpleDateFormat("H:mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + min * 60_000L)) }
+    fun sleepAfterTracks(n: Int) { clearSleep(); planear(PlanDeSueno.AlAcabarLaCancion.takeIf { n == 1 }); tracksLeft = n; _sleep.value = textoPistas(n) }
 
     private fun textoPistas(n: Int) = if (n == 1) "al terminar esta pista" else "quedan $n pistas"
 
@@ -77,9 +86,11 @@ class PlayerController(private val context: Context) {
                     lastId = mediaItem?.mediaId
                     if (tracksLeft > 0 && !saltada && reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                         tracksLeft--
-                        if (tracksLeft == 0) { c.pause(); clearSleep() } else _sleep.value = textoPistas(tracksLeft)
+                        if (tracksLeft == 0) { c.pause(); clearSleep() } else { _sleep.value = textoPistas(tracksLeft); if (tracksLeft == 1) planear(PlanDeSueno.AlAcabarLaCancion) }
                     }
                 }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (tracksLeft == 1 && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) clearSleep() }
+                override fun onPlaybackStateChanged(playbackState: Int) { if (tracksLeft > 0 && playbackState == Player.STATE_ENDED) clearSleep() }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) = publish(c, motivoDeError(error.errorCode))
             })
             controller = c
@@ -100,10 +111,12 @@ class PlayerController(private val context: Context) {
 
     // Con colas de miles de canciones, rehacer la lista en cada evento traba los teléfonos lentos; solo se rehace si la cola cambió.
     private var ids: List<Long> = emptyList()
+    private var orden: List<Int> = emptyList()
     private var info = ""
 
     private fun publish(c: MediaController, error: String? = null, events: Player.Events? = null) {
         if (events == null || events.contains(Player.EVENT_TIMELINE_CHANGED)) ids = List(c.mediaItemCount) { c.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1L }
+        if (events == null || events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) orden = recorridoDe(c)
         if (events == null || events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) info = audioInfo(c)
         _state.value = PlayerState(
             currentId = c.currentMediaItem?.mediaId?.toLongOrNull(),
@@ -115,6 +128,7 @@ class PlayerController(private val context: Context) {
             durationMs = c.duration.coerceAtLeast(0),
             audioInfo = info,
             error = error ?: _state.value.error.takeIf { c.playerError != null },
+            orden = orden,
         )
     }
 
@@ -127,7 +141,9 @@ class PlayerController(private val context: Context) {
 
     fun play(songs: List<Song>, startIndex: Int) = run { c ->
         if (songs.isEmpty()) return@run
-        c.setMediaItems(songs.map(::item), startIndex.coerceIn(0, songs.lastIndex), 0)
+        val primera = startIndex.coerceIn(0, songs.lastIndex)
+        PlaybackService.pedirRecorrido(songs.map { it.id.toString() }, mezclarDesde(songs.size, primera).takeIf { c.shuffleModeEnabled })
+        c.setMediaItems(songs.map(::item), primera, 0)
         c.prepare()
         c.play()
     }
@@ -137,14 +153,23 @@ class PlayerController(private val context: Context) {
 
     fun playNext(songs: List<Song>) = run { c ->
         val at = if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1
-        c.addMediaItems(at, songs.map(::item))
+        meter(c, at, songs, c.currentMediaItemIndex.takeIf { c.mediaItemCount > 0 })
         if (c.mediaItemCount == songs.size) { c.prepare(); c.play() }
     }
 
     fun addToQueue(songs: List<Song>) = run { c ->
-        c.addMediaItems(songs.map(::item))
+        meter(c, c.mediaItemCount, songs, null)
         if (c.mediaItemCount == songs.size) { c.prepare(); c.play() }
     }
+
+    // Con la mezcla puesta, Media3 metería cada canción nueva en un puesto al azar.
+    private fun meter(c: MediaController, en: Int, songs: List<Song>, detrasDe: Int?) {
+        val antes = idsDe(c)
+        if (c.shuffleModeEnabled) PlaybackService.pedirRecorrido(antes.take(en) + songs.map { it.id.toString() } + antes.drop(en), meterEnRecorrido(recorridoDe(c), en, songs.size, detrasDe))
+        c.addMediaItems(en, songs.map(::item))
+    }
+
+    private fun idsDe(c: MediaController) = List(c.mediaItemCount) { c.getMediaItemAt(it).mediaId }
 
     /** Cambia el nombre y la foto de una canción que ya está en la cola, sin cortar lo que suena. */
     fun actualizar(s: Song) = run { c ->
@@ -153,11 +178,38 @@ class PlayerController(private val context: Context) {
 
     // Al mover o quitar canciones cambian las posiciones guardadas en [played]; se olvidan para no volver a otra canción.
     fun removeAt(index: Int) = run { if (index in 0 until it.mediaItemCount) { played.clear(); it.removeMediaItem(index) } }
-    fun moveInQueue(from: Int, to: Int) = run { if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) { played.clear(); it.moveMediaItem(from, to) } }
+    /** [from] y [to] son lugares del recorrido: con la mezcla puesta se mueve lo que va a sonar y no el orden de la lista. */
+    fun moveInQueue(from: Int, to: Int) = run { c ->
+        if (from !in 0 until c.mediaItemCount || to !in 0 until c.mediaItemCount) return@run
+        played.clear()
+        if (c.shuffleModeEnabled) PlaybackService.pedirRecorrido(idsDe(c), moverEnRecorrido(recorridoDe(c), from, to)) else c.moveMediaItem(from, to)
+    }
     fun skipTo(index: Int) = run { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); Util.handlePlayButtonAction(it) } }
     /** Al cerrar la sesión de Telegram sus canciones ya no se pueden leer. */
-    fun quitarSinGuardar() = run { c -> played.clear(); for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId.startsWith("-")) c.removeMediaItem(i) }
+    fun quitarSinGuardar() = run { c -> played.clear(); for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { it < 0 && !org.arviko.music.data.Abiertas.es(it) } == true) c.removeMediaItem(i) }
     fun clearQueue() = run { it.clearMediaItems() }
+    fun quitar(ids: List<Long>) = run { c ->
+        val fuera = ids.mapTo(HashSet()) { it.toString() }
+        played.clear()
+        for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId in fuera) c.removeMediaItem(i)
+    }
+    fun restaurar(songs: List<Song>, indice: Int, posicionMs: Long, sonando: Boolean, recorrido: List<Int>) = run { c ->
+        PlaybackService.pedirRecorrido(songs.map { it.id.toString() }, recorrido.takeIf { c.shuffleModeEnabled })
+        // Con la misma canción sonando solo se devuelve lo que falta alrededor, sin cortar el sonido.
+        val actual = c.currentMediaItem?.mediaId
+        if (actual != null && actual == songs.getOrNull(indice)?.id?.toString()) {
+            played.clear()
+            val aqui = c.currentMediaItemIndex
+            if (aqui + 1 < c.mediaItemCount) c.removeMediaItems(aqui + 1, c.mediaItemCount)
+            if (aqui > 0) c.removeMediaItems(0, aqui)
+            c.addMediaItems(songs.drop(indice + 1).map(::item))
+            c.addMediaItems(0, songs.take(indice).map(::item))
+            return@run
+        }
+        c.setMediaItems(songs.map(::item), indice.coerceIn(0, songs.lastIndex), posicionMs)
+        c.prepare()
+        if (sonando) c.play()
+    }
     fun togglePlay() = run { Util.handlePlayPauseButtonAction(it) }
     fun next() = run { it.seekToNextMediaItem() }
 
@@ -167,14 +219,18 @@ class PlayerController(private val context: Context) {
     private var lastId: String? = null
     private var goingBack = false
 
-    fun previous() = run { c ->
-        if (c.currentPosition > 3000) { c.seekTo(0); return@run }
+    /** Con [siempre] va a la de antes aunque la actual lleve rato sonando. */
+    fun previous(siempre: Boolean = false) = run { c ->
+        if (!siempre && c.currentPosition > 3000) { c.seekTo(0); return@run }
         val back = played.removeLastOrNull()
         if (back != null && back in 0 until c.mediaItemCount) { goingBack = true; c.seekTo(back, 0) }
         else c.seekToPreviousMediaItem()
     }
     fun seekTo(ms: Long) = run { it.seekTo(ms) }
-    fun toggleShuffle() = run { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    fun toggleShuffle() = run { c ->
+        if (!c.shuffleModeEnabled && c.mediaItemCount > 0) PlaybackService.pedirRecorrido(idsDe(c), mezclarDesde(c.mediaItemCount, c.currentMediaItemIndex))
+        c.shuffleModeEnabled = !c.shuffleModeEnabled
+    }
     fun cycleRepeat() = run {
         it.repeatMode = when (it.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL

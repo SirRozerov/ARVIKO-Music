@@ -130,6 +130,38 @@ class ColaYErroresTest {
         for (i in 0..5) assertEquals("cinco seguidas sin repetir: $vistas", 5, vistas.subList(i, i + 5).toSet().size)
     }
 
+    @Test fun loQueAbreOtraAppSuenaUnaVezYSePara() {
+        arrancar(); poner(listOf(buena(-1_000_000_000_000, 2)))
+        hasta("se para al acabar") { !p.playWhenReady }
+        assertEquals(0, p.currentMediaItemIndex)
+        p.play(); assertTrue("se puede volver a poner", p.playWhenReady)
+    }
+
+    @Test fun conMezclaLoQueSigueSuenaDeVerdadLoSiguiente() {
+        arrancar(); p.shuffleModeEnabled = true
+        val ids = (1L..6).map { "$it" }
+        PlaybackService.pedirRecorrido(ids, mezclarDesde(6, 5))
+        // En pausa: en las pruebas el audio corre más deprisa que el reloj y la canción se acabaría a mitad.
+        p.setMediaItems((1L..6).map { buena(it) }, 5, 0); p.prepare()
+        hasta("está lista") { p.playbackState == Player.STATE_READY }
+        assertEquals("empieza por la elegida", 6L, ordenDeEscucha().first())
+        val antes = ordenDeEscucha()
+        PlaybackService.pedirRecorrido(ids + listOf("7", "8"), meterEnRecorrido(recorridoDe(p), 6, 2, 5))
+        p.addMediaItems(6, listOf(buena(7), buena(8))); avanzar(50)
+        assertEquals("va detrás de la que suena aunque sea la última de la cola", listOf(6L, 7L, 8L) + antes.drop(1), ordenDeEscucha())
+        PlaybackService.pedirRecorrido(ids + listOf("7", "8", "9"), meterEnRecorrido(recorridoDe(p), 8, 1, null))
+        p.addMediaItems(8, listOf(buena(9))); avanzar(50)
+        assertEquals("al final de la cola es lo último que suena", listOf(6L, 7L, 8L) + antes.drop(1) + 9L, ordenDeEscucha())
+        PlaybackService.pedirRecorrido(ids + listOf("7", "8", "9"), moverEnRecorrido(recorridoDe(p), 8, 1)); avanzar(50)
+        assertEquals("mover en la Cola", listOf(6L, 9L, 7L, 8L) + antes.drop(1), ordenDeEscucha())
+        assertEquals("no se corta lo que suena", "6", p.currentMediaItem!!.mediaId)
+        val sonaron = mutableListOf<String>()
+        p.addListener(object : Player.Listener { override fun onMediaItemTransition(m: MediaItem?, r: Int) { m?.let { sonaron += it.mediaId } } })
+        p.play()
+        hasta("pasan solas dos canciones") { sonaron.size >= 2 }
+        assertEquals("al acabar sola sigue el recorrido", listOf("9", "7"), sonaron.take(2))
+    }
+
     @Test fun laDanadaYLaBorradaSeSaltanSolas() {
         arrancar(); poner(listOf(buena(1), rota(2), borrada(3), buena(4)), desde = 1)
         hasta("suena la cuarta") { p.currentMediaItemIndex == 3 && p.isPlaying }

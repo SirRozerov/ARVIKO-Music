@@ -92,7 +92,7 @@ private fun TarjetaAzul(titulo: String, boton: String, animo: MascotMood, detall
             if (detalle != null) Text(detalle, Modifier.padding(top = 2.dp), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
             Button(
                 alTocar, Modifier.padding(top = 4.dp).heightIn(min = 34.dp).pulsable(), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0A3F9E)),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = androidx.compose.ui.graphics.lerp(ArvikoBlue, Color.Black, 0.4f)),
             ) { TextoAjustado(boton, MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)) }
         }
     }
@@ -161,10 +161,11 @@ private fun FilaRecibida(d: Descarga, modifier: Modifier, alReintentar: () -> Un
 private fun FilaBajada(
     titulo: String, detalle: String, avance: Float?, fallo: Boolean, hecha: Boolean, portada: @Composable () -> Unit, modifier: Modifier, alReintentar: () -> Unit, alQuitar: () -> Unit,
 ) {
+    val bajado = ArvikoBlueLight
     Row(
         modifier.fillMaxWidth().clip(FormaFila).background(Card).drawWithContent {
             drawContent()
-            if (avance != null) { val alto = 2.dp.toPx(); drawRect(ArvikoBlueLight, Offset(0f, size.height - alto), Size(size.width * avance.coerceIn(0f, 1f), alto)) }
+            if (avance != null) { val alto = 2.dp.toPx(); drawRect(bajado, Offset(0f, size.height - alto), Size(size.width * avance.coerceIn(0f, 1f), alto)) }
         }.heightIn(min = 58.dp).padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

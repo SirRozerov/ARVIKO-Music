@@ -86,7 +86,7 @@ private fun FilaLogro(l: Logro, nuevo: Boolean, alCompartir: (() -> Unit)?) {
             TextoQueCabe(l.titulo, MaterialTheme.typography.titleSmall, maxLineas = 2)
             TextoQueCabe(if (nuevo) "Nuevo · ${l.dicho}" else if (l.hecho) l.dicho else l.explica, MaterialTheme.typography.bodySmall, color = if (nuevo) ArvikoBlueSoft else TextSoft, maxLineas = 3)
             if (!l.hecho) {
-                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color(0xFF28303F))) {
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Riel)) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth((l.lleva.toFloat() / l.meta).coerceIn(0f, 1f)).background(ArvikoBlueLight))
                 }
                 Text("${l.lleva} de ${l.meta}", Modifier.padding(top = 3.dp), color = TextSoft, style = MaterialTheme.typography.bodySmall)

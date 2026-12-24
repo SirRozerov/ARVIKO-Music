@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import org.arviko.music.data.enOrdenDeDisco
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.arviko.music.MusicViewModel
@@ -13,6 +14,7 @@ import org.arviko.music.data.claveDeArtista
 sealed interface Dest {
     data class Artist(val name: String) : Dest
     data class Playlist(val id: Long) : Dest
+    data class AnadirALista(val id: Long) : Dest
     data object Favorites : Dest
     data object History : Dest
     data object MostPlayed : Dest
@@ -30,7 +32,7 @@ sealed interface Dest {
     data object Apariencia : Dest
     data object Actualizaciones : Dest
     data class Resumen(val periodo: org.arviko.music.data.Periodo) : Dest
-    data class Album(val name: String) : Dest
+    data class Album(val name: String, val ids: Set<Long>) : Dest
     data class Folder(val path: String) : Dest
     data class Auto(val lista: org.arviko.music.data.ListaAuto) : Dest
     data object Logros : Dest
@@ -39,7 +41,7 @@ sealed interface Dest {
 }
 
 @Composable
-fun DetailScreen(dest: Dest, vm: MusicViewModel, onBack: () -> Unit) {
+fun DetailScreen(dest: Dest, vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack: () -> Unit) {
     val songs by vm.songs.collectAsState()
     val favorites by vm.favorites.collectAsState()
     val history by vm.history.collectAsState()
@@ -72,7 +74,7 @@ fun DetailScreen(dest: Dest, vm: MusicViewModel, onBack: () -> Unit) {
         Dest.History -> history
         Dest.MostPlayed -> top
         is Dest.Auto -> automaticas[dest.lista].orEmpty()
-        is Dest.Album -> songs.filter { it.album.ifBlank { "Sin álbum" } == dest.name }
+        is Dest.Album -> org.arviko.music.data.albumesDe(songs).filter { it.nombre == dest.name }.maxByOrNull { a -> dest.ids.count { it in a.ids } }?.takeIf { a -> dest.ids.any { it in a.ids } }?.canciones.orEmpty().enOrdenDeDisco()
         is Dest.Folder -> songs.filter { it.path.substringBeforeLast('/', "") + "/" == dest.path || it.path.substringBeforeLast('/', "") == dest.path.trimEnd('/') }
         else -> emptyList()
     } }
@@ -92,6 +94,10 @@ fun DetailScreen(dest: Dest, vm: MusicViewModel, onBack: () -> Unit) {
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (list.isNotEmpty()) PrimaryButton("Reproducir", Ico.Play) { vm.player.play(list, 0) }
                 if (list.isNotEmpty()) SecondaryButton("Mezclar", Ico.Shuffle) { vm.player.play(list.shuffled(), 0) }
+                if (dest is Dest.Playlist) {
+                    if (list.isEmpty()) PrimaryButton("Añadir canciones", Ico.Plus) { onOpen(Dest.AnadirALista(dest.id)) }
+                    else SecondaryButton("Añadir canciones", Ico.Plus) { onOpen(Dest.AnadirALista(dest.id)) }
+                }
                 if (dest is Dest.History && list.isNotEmpty()) TextButton({ borrando = true }) { Text("Borrar") }
                 if (list.isNotEmpty() && (dest is Dest.Playlist || dest is Dest.Favorites || dest is Dest.Auto)) TextButton({ compartiendo = true }) { Text("Compartir") }
                 if (list.isNotEmpty() && dest is Dest.Auto) TextButton({ guardando = true }) { Text("Guardar como lista") }
@@ -107,6 +113,8 @@ fun DetailScreen(dest: Dest, vm: MusicViewModel, onBack: () -> Unit) {
         if (!dentro) cabecera()
         SongList(
             list, vm, header = if (dentro) cabecera else null,
+            empty = if (dest is Dest.Playlist) "Esta lista está vacía. Toca «Añadir canciones» para llenarla." else "No hay canciones aquí todavía.",
+            onReorder = (dest as? Dest.Playlist)?.let { d -> { orden -> vm.ordenarCanciones(d.id, orden) } },
             onRemove = (dest as? Dest.Playlist)?.let { d -> { quitar -> vm.removeFromPlaylist(d.id, quitar) } },
         )
     }

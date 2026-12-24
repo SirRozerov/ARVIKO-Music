@@ -84,7 +84,8 @@ class Biquad(private val b0: Double, private val b1: Double, private val b2: Dou
     }
 }
 
-class EqProcessor : BaseAudioProcessor() {
+/** Con [marcaPulso] en falso no mueve a ARVIKO ni la portada: es para la canción que se despide durante una mezcla. */
+class EqProcessor(val marcaPulso: Boolean = true) : BaseAudioProcessor() {
     @Volatile var gainsDb: FloatArray = FloatArray(Eq.FREQS.size)
     private var applied: FloatArray? = null
     private var filters: Array<Biquad> = emptyArray()
@@ -125,7 +126,7 @@ class EqProcessor : BaseAudioProcessor() {
         if (!inputBuffer.hasRemaining()) return
         val g = gainsDb
         if (applied !== g) rebuild(g)
-        Pulso.medir(inputBuffer, inputAudioFormat.encoding, inputAudioFormat.channelCount)
+        if (marcaPulso) Pulso.medir(inputBuffer, inputAudioFormat.encoding, inputAudioFormat.channelCount, inputAudioFormat.sampleRate)
         val out = replaceOutputBuffer(inputBuffer.remaining())
         if (filters.isEmpty()) {
             out.put(inputBuffer).flip()
@@ -152,7 +153,7 @@ class EqProcessor : BaseAudioProcessor() {
         out.flip()
     }
 
-    override fun onFlush() { state.fill(0.0); Pulso.reiniciar() }
+    override fun onFlush() { state.fill(0.0); if (marcaPulso) Pulso.reiniciar() }
 
     override fun onReset() { applied = null; filters = emptyArray(); state = DoubleArray(0) }
 }

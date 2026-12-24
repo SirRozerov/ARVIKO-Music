@@ -28,10 +28,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-val FondoCampo = Color(0xFF141A26)
-val CampoEnDialogo = Color(0xFF222B3D)
-private val TextoVacio = Color(0xFF7F8DB0)
-
 /** Campo de texto liso de ARVIKO: sin borde hasta que se toca. [pista] es lo que se lee cuando está vacío. */
 @Composable
 fun CampoTexto(
@@ -71,14 +67,15 @@ fun Deslizador(valor: Float, alCambiar: (Float) -> Unit, rango: ClosedFloatingPo
     estado.value = valor
     Slider(
         estado, alCambiar, modifier.semantics { contentDescription = nombre }, interactionSource = dedo,
-        thumb = { Box(Modifier.size(20.dp).graphicsLayer { scaleX = escala; scaleY = escala }.background(Color.White, CircleShape)) },
+        thumb = { Box(Modifier.size(20.dp).graphicsLayer { scaleX = escala; scaleY = escala }.background(if (LocalPaleta.current.clara) ArvikoBlue else Color.White, CircleShape)) },
         track = { s ->
+            val riel = Riel; val lleno = ArvikoBlueLight
             Canvas(Modifier.fillMaxWidth().height(5.dp)) {
                 val r = CornerRadius(size.height / 2)
-                drawRoundRect(Color(0xFF28303F), cornerRadius = r)
+                drawRoundRect(riel, cornerRadius = r)
                 val x = size.width * (s.value - rango.start) / (rango.endInclusive - rango.start)
                 val desde = if (desdeElMedio) size.width / 2 else 0f
-                drawRoundRect(ArvikoBlueLight, Offset(minOf(desde, x), 0f), Size(kotlin.math.abs(x - desde), size.height), r)
+                drawRoundRect(lleno, Offset(minOf(desde, x), 0f), Size(kotlin.math.abs(x - desde), size.height), r)
             }
         },
     )

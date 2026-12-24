@@ -131,11 +131,16 @@ fun CoverFillDe(songs: List<Song>, loadPx: Int, modifier: Modifier = Modifier, s
 
 private class EstadoPortada(val clave: String?, val bitmap: Bitmap?, val cargada: Boolean)
 
+private fun claveDe(s: Song, px: Int) = "${s.id}:${s.coverPath}:${s.modifiedAt}:$px"
+
+@Composable
+private fun pxDe(lado: Dp, ligeras: Boolean) = (lado.value * LocalContext.current.resources.displayMetrics.density * (if (ligeras) 0.5f else 1f)).toInt().coerceAtLeast(64)
+
 // Mientras carga la portada nueva se sigue viendo la anterior (no se vacía ni parpadea); si ya está en caché sale al instante.
 @Composable
 private fun rememberCover(song: Song?, px: Int): EstadoPortada {
     val context = LocalContext.current
-    val clave = song?.let { "${it.id}:${it.coverPath}:${it.modifiedAt}:$px" }
+    val clave = song?.let { claveDe(it, px) }
     val enCache = clave?.let { CoverCache.get(it) }
     var cargado by remember { mutableStateOf(EstadoPortada(null, null, false)) }
     LaunchedEffect(clave) {
@@ -170,7 +175,7 @@ fun PortadaAzul(size: Dp) {
 @Composable
 fun CoverArt(song: Song?, size: Dp, shape: Shape = RoundedCornerShape(12.dp), modifier: Modifier = Modifier, esperando: Boolean = false) {
     val low by org.arviko.music.data.Settings.lowCovers.collectAsState()
-    val px = (size.value * LocalContext.current.resources.displayMetrics.density * (if (low) 0.5f else 1f)).toInt().coerceAtLeast(64)
+    val px = pxDe(size, low)
     val e = rememberCover(song, px)
     Box(modifier.size(size).clip(shape).background(CardHigh), contentAlignment = Alignment.Center) {
         Crossfade(e.bitmap, animationSpec = tween(160), label = "portada") { b ->
@@ -182,10 +187,13 @@ fun CoverArt(song: Song?, size: Dp, shape: Shape = RoundedCornerShape(12.dp), mo
 
 // Portada que ocupa el tamaño que le da el modificador (reproductor grande y fondo).
 @Composable
-fun CoverFill(song: Song?, loadPx: Int, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(0.dp), esperando: Boolean = false) {
+fun CoverFill(song: Song?, loadPx: Int, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(0.dp), esperando: Boolean = false, previa: Dp? = null) {
     val e = rememberCover(song, loadPx)
+    val ligeras by org.arviko.music.data.Settings.lowCovers.collectAsState()
+    // Mientras se lee la grande vale la pequeña que ya está en pantalla: sin ella la portada crecería vacía.
+    val chica = if (previa != null && song != null && (e.bitmap == null || e.clave != claveDe(song, loadPx))) CoverCache.get(claveDe(song, pxDe(previa, ligeras))) else null
     Box(modifier.clip(shape).background(CardHigh), contentAlignment = Alignment.Center) {
-        val b = e.bitmap
+        val b = chica ?: e.bitmap
         if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else if (e.cargada && !esperando) PortadaMascota(160.dp)
     }

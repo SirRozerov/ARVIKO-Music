@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.arviko.music.ui.moverJuntoA
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -78,6 +79,46 @@ class BaseTest {
         assertEquals(listOf(8L, 9L), dao.songIds(1))
         assertEquals(listOf(0, 1), dao.items().first().map { it.position })
         db.close()
+    }
+
+    @Test fun loAnadidoVaDePrimeroSinMoverLoDemas() = runBlocking {
+        baseVieja()
+        val db = MusicDb.create(app); val dao = db.dao()
+        dao.ponerDePrimeras(1, listOf(9, 7))
+        assertEquals(listOf(9L, 7L, 7L, 8L), dao.songIds(1))
+        val vacia = dao.insert(PlaylistEntity(name = "Vacía"))
+        dao.ponerDePrimeras(vacia, listOf(8, 9))
+        assertEquals(listOf(8L, 9L), dao.songIds(vacia))
+        db.close()
+    }
+
+    @Test fun lasListasSeOrdenanYLaNuevaVaAlFinal() = runBlocking {
+        baseVieja()
+        val db = MusicDb.create(app); val dao = db.dao()
+        val b = dao.insert(PlaylistEntity(name = "B")); val c = dao.insert(PlaylistEntity(name = "C"))
+        assertEquals(listOf(1L, b, c), dao.playlists().first().map { it.id })
+        dao.ordenarListas(listOf(c, 1, b))
+        val d = dao.insert(PlaylistEntity(name = "D"))
+        assertEquals(listOf(c, 1L, b, d), dao.playlists().first().map { it.id })
+        assertEquals(listOf(c, 1L, b, d), dao.todasLasListas().map { it.id })
+        db.close()
+    }
+
+    @Test fun ordenarCancionesNoPierdeLasQueFaltanNiLasRepetidas() = runBlocking {
+        baseVieja()
+        val db = MusicDb.create(app); val dao = db.dao()
+        dao.appendToPlaylist(1, listOf(99, 7))
+        dao.ordenarCanciones(1, listOf(EnLista(7, 2), EnLista(8, 1), EnLista(7, 1)))
+        assertEquals("la 99 no está en el teléfono y conserva su sitio", listOf(7L, 8L, 99L, 7L), dao.songIds(1))
+        dao.ordenarCanciones(1, listOf(EnLista(8, 1), EnLista(7, 1), EnLista(7, 2)))
+        assertEquals(listOf(8L, 7L, 99L, 7L), dao.songIds(1))
+        db.close()
+    }
+
+    @Test fun moverUnaFilaRepitiendoElAvisoNoLaDevuelve() {
+        val uno = listOf("a", "b", "c").let { it.moverJuntoA("a", "b", true) }
+        assertEquals(listOf("b", "a", "c"), uno)
+        assertEquals(uno, uno.moverJuntoA("a", "b", true))
     }
 
     @Test fun repararSoloTocaLasFechasMalGuardadasYNoRepite() = runBlocking {

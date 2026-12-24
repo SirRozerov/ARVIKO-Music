@@ -64,11 +64,11 @@ fun SoundScreen(onBack: () -> Unit) {
             item {
                 Column(Modifier.fillMaxWidth().clip(FormaCaja).background(Card).aparecer(0).padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextoQueCabe("Fundido entre canciones", MaterialTheme.typography.titleSmall, Modifier.weight(1f))
+                        TextoQueCabe("Mezcla entre canciones", MaterialTheme.typography.titleSmall, Modifier.weight(1f))
                         Text(if (fadeSeconds == 0) "Apagado" else "$fadeSeconds s", color = if (fadeSeconds == 0) TextSoft else ArvikoBlueLight)
                     }
-                    Text("La canción baja suave al final y la siguiente entra suave", color = TextSoft, style = MaterialTheme.typography.bodySmall)
-                    Deslizador(fadeSeconds.toFloat(), { Settings.setFadeSeconds(it.roundToInt()) }, 0f..10f, 9, "Segundos de fundido")
+                    Text("Las dos canciones suenan juntas un momento: una se va mientras la otra entra", color = TextSoft, style = MaterialTheme.typography.bodySmall)
+                    Deslizador(fadeSeconds.toFloat(), { Settings.setFadeSeconds(it.roundToInt()) }, 0f..10f, 9, "Segundos de mezcla")
                 }
             }
             item { SettingsSwitch(Ico.Play, "Fundido al pausar", "Pausar y reanudar sin golpe", fadePause) { Settings.setFadePause(it) } }

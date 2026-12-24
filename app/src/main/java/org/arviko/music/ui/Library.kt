@@ -19,27 +19,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.arviko.music.MusicViewModel
+import org.arviko.music.data.enOrdenDeDisco
 
 @Composable
 fun AlbumsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack: () -> Unit) {
     val songs by vm.songs.collectAsState()
-    val albums = remember(songs) { songs.groupBy { it.album.ifBlank { "Sin álbum" } }.toList().sortedBy { it.first.lowercase() } }
+    val albums = remember(songs) { org.arviko.music.data.albumesDe(songs) }
     Column {
         BackHeader("Álbumes", onBack)
         LazyVerticalGrid(GridCells.Adaptive(minOf(112 * letraGrande(), 190f).dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = finDeLista()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            itemsIndexed(albums, key = { _, a -> a.first }) { i, (name, list) ->
+            itemsIndexed(albums, key = { _, a -> a.clave }) { i, a ->
+                val list = a.canciones
                 Column(
-                    Modifier.clip(FormaCaja).aparecer(i).pulsable().clickable { onOpen(Dest.Album(name)) },
+                    Modifier.clip(FormaCaja).aparecer(i).pulsable().clickable { onOpen(Dest.Album(a.nombre, a.ids)) },
                 ) {
                     Box {
                         BoxWithConstraints { CoverArtDe(list, maxWidth, FormaCaja) }
                         // Se ve de 32 pero se toca en 48, para no fallar con el dedo.
-                        Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clip(CircleShape).clickable { vm.player.play(list, 0) }, contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(32.dp).background(Black.copy(alpha = 0.72f), CircleShape), contentAlignment = Alignment.Center) { Icon(Ico.Play, "Reproducir", tint = Color.White, modifier = Modifier.size(15.dp)) }
+                        Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clip(CircleShape).clickable { vm.player.play(list.enOrdenDeDisco(), 0) }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(32.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f), CircleShape), contentAlignment = Alignment.Center) { Icon(Ico.Play, "Reproducir", tint = Color.White, modifier = Modifier.size(15.dp)) }
                         }
                     }
-                    Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 8.dp))
-                    Text(list.distinctBy { org.arviko.music.data.claveDeArtista(it.artist) }.singleOrNull()?.artist ?: "Varios artistas", color = TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 2.dp))
+                    Text(a.nombre, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 8.dp))
+                    Text(a.artista, color = TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 2.dp))
                     Text(plural(list.size, "pista", "pistas"), color = TextSoft, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 2.dp, bottom = 2.dp))
                 }
             }

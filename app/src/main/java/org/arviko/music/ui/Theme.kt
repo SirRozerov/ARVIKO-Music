@@ -5,12 +5,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -21,38 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.arviko.music.R
-
-// Una sola apariencia: negro puro. En pantallas AMOLED el negro son puntos apagados, por eso Black no puede ser «casi negro».
-val Black = Color(0xFF000000)
-val Card = Color(0xFF0C0F16)
-val CardHigh = Color(0xFF121824)
-val CardTop = Color(0xFF1D2636)
-val Barra = Color(0xFF10151F)
-val ArvikoBlue = Color(0xFF0A6CFF)
-val ArvikoBlueLight = Color(0xFF3D8BFF)
-val ArvikoBlueSoft = Color(0xFF7DB2FF)
-val AzulHondo = Color(0xFF071B3B)
-val Cyan = Color(0xFF1BFBFD)
-val Oro = Color(0xFFFFC850)
-val TextMain = Color(0xFFF2F5FF)
-val TextSoft = Color(0xFF98A5C4)
-val RojoAviso = Color(0xFFFF8A8A)
-
-private val esquema = darkColorScheme(
-    primary = ArvikoBlueSoft, onPrimary = Color(0xFF06214F),
-    primaryContainer = Color(0xFF0B3C86), onPrimaryContainer = Color(0xFFDCE9FF),
-    secondary = Cyan, onSecondary = Color(0xFF00302C),
-    secondaryContainer = Color(0xFF0A5BD6), onSecondaryContainer = Color.White,
-    tertiary = Oro, onTertiary = Color(0xFF3A2600),
-    background = Black, onBackground = TextMain,
-    surface = Black, onSurface = TextMain,
-    surfaceVariant = CardTop, onSurfaceVariant = TextSoft,
-    surfaceContainerLowest = Black, surfaceContainerLow = Color(0xFF07090E),
-    surfaceContainer = Card, surfaceContainerHigh = CardHigh, surfaceContainerHighest = CardTop,
-    outline = Color(0xFF2C384F), outlineVariant = CardTop,
-    error = RojoAviso, onError = Color(0xFF3A0000),
-    errorContainer = Color(0xFF4A1620), onErrorContainer = Color(0xFFFFDAD6),
-)
+import org.arviko.music.data.Fondo
 
 private val Formas = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -97,10 +66,31 @@ fun sinAnimaciones(): Boolean {
     return sistema || viejo
 }
 
-// Sin Surface el color del texto por defecto es negro y sobre fondo negro no se lee nada.
 @Composable
-fun ArvikoTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = esquema, typography = remember { tipografia() }, shapes = Formas) {
-        Surface(color = Black, contentColor = TextMain, content = content)
+fun ArvikoTheme(paleta: Paleta = paletaElegida(), content: @Composable () -> Unit) {
+    // Sin Surface el color del texto por defecto es negro y sobre fondo negro no se lee nada.
+    ConPaleta(paleta) { Surface(color = Black, contentColor = TextMain, content = content) }
+}
+
+/** Cambia los colores de una parte de la pantalla: el reproductor con los colores de la portada es oscuro también en modo claro. */
+@Composable
+fun ConPaleta(paleta: Paleta, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalPaleta provides paleta, LocalContentColor provides paleta.texto) {
+        MaterialTheme(colorScheme = remember(paleta) { esquemaDe(paleta) }, typography = remember { tipografia() }, shapes = Formas, content = content)
+    }
+}
+
+@Composable
+fun SiempreOscuro(activo: Boolean = true, content: @Composable () -> Unit) {
+    val acento = acentoElegido()
+    ConPaleta(if (activo) remember(acento) { paletaDe(Fondo.Negro, acento) } else LocalPaleta.current, content)
+}
+
+/** Los iconos de la hora y la batería: oscuros sobre fondo claro y claros sobre oscuro. */
+@Composable
+fun BarrasDelSistema(claras: Boolean, ventana: android.view.Window?) {
+    val vista = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        if (ventana != null) androidx.core.view.WindowInsetsControllerCompat(ventana, vista).run { isAppearanceLightStatusBars = claras; isAppearanceLightNavigationBars = claras }
     }
 }

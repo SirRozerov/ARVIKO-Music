@@ -54,7 +54,7 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
     Column {
         BackHeader("Ajustes", onBack)
         LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            item { SettingsRow(Ico.Palette, "Apariencia", "Color de la portada, modo cristal y teléfono lento") { onOpen(Dest.Apariencia) } }
+            item { SettingsRow(Ico.Palette, "Apariencia", "Fondo claro u oscuro, color principal, modo cristal y teléfono lento") { onOpen(Dest.Apariencia) } }
             item {
                 SeccionPlegable("Biblioteca", Ico.Note, abierta == "Biblioteca", { alternar("Biblioteca") }) {
                     SettingsSwitch(Ico.Clock, "Ocultar audios cortos", "Quita tonos y notificaciones de la biblioteca", hideShort) { Settings.setHideShort(it); vm.refresh() }
@@ -85,7 +85,7 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
             }
             item {
                 SeccionPlegable("Sonido", Ico.Equalizer, abierta == "Sonido", { alternar("Sonido") }) {
-                    SettingsRow(Ico.Equalizer, "Ecualizador, volumen parejo y fundidos", "Modos de sonido, igualar canciones y transiciones suaves") { onOpen(Dest.Sound) }
+                    SettingsRow(Ico.Equalizer, "Ecualizador, volumen parejo y mezcla", "Modos de sonido, igualar canciones y transiciones suaves") { onOpen(Dest.Sound) }
                     SettingsRow(Ico.Timer, "Temporizador de sueño", "Detener después de unos minutos o pistas") { onSleep() }
                     val auto by Settings.autoAuriculares.collectAsState()
                     SettingsSwitch(Ico.Headphones, "Sonar al conectar audífonos", "Si tienes música en pausa, sigue sola al conectar audífonos de cable o Bluetooth", auto) { Settings.setAutoAuriculares(it) }
@@ -121,7 +121,7 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
             item {
                 SeccionPlegable("Información", Ico.Note, abierta == "Información", { alternar("Información") }) {
                     val ms = allSongs.sumOf { it.durationMs }
-                    SettingsRow(Ico.Note, "Tu biblioteca", "${plural(allSongs.size, "pista", "pistas")} · ${org.arviko.music.data.artistasDe(allSongs).size} artistas · ${allSongs.map { it.album }.distinct().size} álbumes · ${formatTotal(ms)}") {}
+                    SettingsRow(Ico.Note, "Tu biblioteca", "${plural(allSongs.size, "pista", "pistas")} · ${org.arviko.music.data.artistasDe(allSongs).size} artistas · ${org.arviko.music.data.albumesDe(allSongs).size} álbumes · ${formatTotal(ms)}") {}
                     SettingsRow(Ico.Palette, "Créditos y licencias", "Iconos, letra y programas libres que usa ARVIKO Music") { onOpen(Dest.Licencias) }
                 }
             }
@@ -148,7 +148,8 @@ private val Build_API_29 = android.os.Build.VERSION.SDK_INT >= 29
 fun Interruptor(encendido: Boolean, nombre: String? = null, alCambiar: (Boolean) -> Unit) {
     val quieta = sinAnimaciones()
     val paso by animateFloatAsState(if (encendido) 1f else 0f, if (quieta) snap() else spring(0.6f, 520f), label = "interruptor")
-    val fondo by animateColorAsState(if (encendido) ArvikoBlue else Color(0xFF28303F), tween(if (quieta) 0 else 200), label = "fondo")
+    val fondo by animateColorAsState(if (encendido) ArvikoBlue else Riel, tween(if (quieta) 0 else 200), label = "fondo")
+    val apagado = if (LocalPaleta.current.clara) Color.White else IconoClaro
     Box(
         Modifier.toggleable(encendido, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = alCambiar)
             .then(if (nombre != null) Modifier.semantics { contentDescription = nombre } else Modifier).size(width = 48.dp, height = 48.dp),
@@ -157,7 +158,7 @@ fun Interruptor(encendido: Boolean, nombre: String? = null, alCambiar: (Boolean)
         Box(Modifier.size(44.dp, 26.dp).drawBehind {
             drawRoundRect(fondo, cornerRadius = CornerRadius(size.height / 2))
             val radio = 10.dp.toPx()
-            drawCircle(if (encendido) Color.White else Color(0xFFC9D3EC), radio, Offset(13.dp.toPx() + 18.dp.toPx() * paso, size.height / 2))
+            drawCircle(if (encendido) Color.White else apagado, radio, Offset(13.dp.toPx() + 18.dp.toPx() * paso, size.height / 2))
         })
     }
 }

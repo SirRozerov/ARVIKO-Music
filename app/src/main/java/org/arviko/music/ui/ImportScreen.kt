@@ -78,7 +78,7 @@ fun ImportScreen(vm: MusicViewModel, onBack: () -> Unit) {
             }
             report != null -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text("Listo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-                items(report!!.size) { Text(report!![it], color = if (report!![it].startsWith("   ")) TextSoft else Color.White) }
+                items(report!!.size) { Text(report!![it], color = if (report!![it].startsWith("   ")) TextSoft else Fuerte) }
                 item { PrimaryButton("Terminar", modifier = Modifier.fillMaxWidth(), onClick = onBack) }
             }
             found.isEmpty() -> PantallaVacia(Ico.List, "No encontré listas .m3u, .m3u8 ni listas del sistema en tu teléfono.")

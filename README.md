@@ -86,7 +86,8 @@ Toca una línea y salta a esa parte. Comparte el trozo que más te gusta en una 
 <td valign="top">
 
 **🎚️ Sonido a tu gusto**<br>
-Ecualizador, volumen parejo entre canciones, fundido y temporizador para dormir.
+Ecualizador, volumen parejo entre canciones, fundido con mezcla real y temporizador que baja
+poco a poco para dormir.
 
 </td>
 <td valign="top">
@@ -128,7 +129,8 @@ Entras con tu propia cuenta.
 </tr>
 </table>
 
-También trae un widget para la pantalla de inicio, colores que salen de cada portada, negro puro,
+También trae modo claro, oscuro o negro con diez colores, un widget para la pantalla de inicio,
+la opción de abrir audios desde tus archivos o WhatsApp, colores que salen de cada portada,
 un editor de título, artista y portada, audios largos que siguen por donde los dejaste y una copia
 de seguridad de tus listas, favoritas y números.
 

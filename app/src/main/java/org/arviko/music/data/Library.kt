@@ -39,7 +39,8 @@ class Library(private val context: Context) {
             val porCancion = cambios.associateBy { it.songId }
             return songs.map { s ->
                 val c = porCancion[s.id] ?: return@map s
-                s.copy(title = c.title.ifBlank { s.title }, artist = c.artist.ifBlank { s.artist }, album = c.album, coverPath = c.coverPath ?: s.coverPath)
+                s.copy(title = c.title.ifBlank { s.title }, artist = c.artist.ifBlank { s.artist }, album = c.album, coverPath = c.coverPath ?: s.coverPath,
+                    pista = c.track.trim().toIntOrNull()?.let { s.pista / 1000 * 1000 + it } ?: s.pista)
             }
         }
 

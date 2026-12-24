@@ -36,9 +36,9 @@ import kotlinx.coroutines.delay
 // Mismas animaciones que ARVIKO Connect: todas por graphicsLayer, cortas, y quietas con «teléfono antiguo» o sin animaciones en Android.
 
 @Composable
-fun Modifier.aparecer(indice: Int): Modifier {
+fun Modifier.aparecer(indice: Int, entrando: Boolean = true): Modifier {
     if (sinAnimaciones()) return this
-    var hecho by rememberSaveable { mutableStateOf(false) }
+    var hecho by rememberSaveable { mutableStateOf(!entrando) }
     val avance = remember { Animatable(if (hecho) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (hecho) return@LaunchedEffect
@@ -81,10 +81,11 @@ fun Modifier.pulsable(activo: Boolean = true): Modifier {
         }
 }
 
-fun Modifier.cristalDeColor(forma: Shape, colores: List<Color> = listOf(ArvikoBlue, Color(0xFF0A5BD6))): Modifier = drawBehind {
+@Composable
+fun Modifier.cristalDeColor(forma: Shape, colores: List<Color> = listOf(ArvikoBlue, LocalPaleta.current.acentoBajo), luz: Color = Cyan): Modifier = drawBehind {
     val contorno = forma.createOutline(size, layoutDirection, this)
     drawOutline(contorno, Brush.linearGradient(colores), alpha = 0.95f)
     drawOutline(contorno, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.26f), 0.5f to Color.Transparent))
-    drawOutline(contorno, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), Cyan.copy(alpha = 0.25f), Color.White.copy(alpha = 0.18f))),
+    drawOutline(contorno, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), luz.copy(alpha = 0.25f), Color.White.copy(alpha = 0.18f))),
         style = Stroke(1.dp.toPx()))
 }

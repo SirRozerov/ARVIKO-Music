@@ -67,7 +67,7 @@ fun FondoDePortada(song: Song?, modifier: Modifier = Modifier) {
     var mancha by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(song?.id, song?.coverPath) { mancha = song?.let { s -> withContext(Dispatchers.IO) { leerPortada(context, s, 128)?.let(::manchaDe) } } }
     val quieta = sinAnimaciones()
-    Box(modifier.background(Black)) {
+    Box(modifier.background(Color.Black)) {
         Crossfade(mancha, Modifier.fillMaxSize(), tween(if (quieta) 0 else 800), label = "fondo") { m ->
             if (m != null) Image(remember(m) { m.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         }

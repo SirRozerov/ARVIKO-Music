@@ -2,6 +2,7 @@ package org.arviko.music.data
 
 import android.content.Context
 import android.media.AudioManager
+import android.view.KeyEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -60,6 +61,20 @@ object Volumen {
         return nuevo.coerceIn(0, tope)
     }
 
+    // El tramo de 0 a 100 es el que se usa a diario: ocupa la mayor parte de la barra y pasar al amplificado pide llegar arriba.
+    const val SITIO_DEL_CIEN = 0.765f
+
+    /** Altura de [nivel] en la barra, de 0 a 1. */
+    fun sitio(nivel: Int): Float =
+        if (nivel <= 100) (nivel / 100f).coerceAtLeast(0f) * SITIO_DEL_CIEN
+        else (SITIO_DEL_CIEN + (nivel - 100f) / (MAXIMO_EXTRA - 100) * (1 - SITIO_DEL_CIEN)).coerceAtMost(1f)
+
+    /** Nivel que se pide al tocar la barra a esa altura. */
+    fun nivelEnSitio(sitio: Float): Int {
+        val s = sitio.coerceIn(0f, 1f)
+        return ajustarPedido(if (s <= SITIO_DEL_CIEN) s / SITIO_DEL_CIEN * 100 else 100 + (s - SITIO_DEL_CIEN) / (1 - SITIO_DEL_CIEN) * (MAXIMO_EXTRA - 100))
+    }
+
     /** Al tocar o arrastrar la barra: de 10 en 10 hasta 100 y desde ahí solo 100, 200 o 300. */
     fun ajustarPedido(bruto: Float): Int =
         if (bruto <= 100f) (Math.round(bruto / PASO) * PASO).coerceIn(0, 100) else (Math.round(bruto / PASO_EXTRA) * PASO_EXTRA).coerceIn(100, MAXIMO_EXTRA)
@@ -76,6 +91,14 @@ object Volumen {
 
     /** Con el botón mantenido no se pasa de 100 ni de un tramo extra al otro: hay que soltar y volver a pulsar. */
     fun esperaASoltar(nivel: Int, sube: Boolean, mantenido: Boolean): Boolean = mantenido && sube && nivel >= 100
+
+    /** Atiende los botones de volumen del teléfono; false si no le tocan. En una llamada deben cambiar la llamada, no la música. */
+    fun tecla(context: Context, e: KeyEvent): Boolean {
+        if (e.keyCode != KeyEvent.KEYCODE_VOLUME_UP && e.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (context.getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) return false
+        if (e.action == KeyEvent.ACTION_DOWN) cambiar(context, e.keyCode == KeyEvent.KEYCODE_VOLUME_UP, mantenido = e.repeatCount > 0)
+        return true
+    }
 
     fun cambiar(context: Context, sube: Boolean, mantenido: Boolean = false) {
         sincronizar(context)

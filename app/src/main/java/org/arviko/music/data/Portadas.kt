@@ -2,7 +2,7 @@ package org.arviko.music.data
 
 /**
  * Canciones de las que sale la portada de una lista: las primeras, en su orden, que de verdad tienen imagen y sin repetirla.
- * Devuelve [cuantas] o una sola (nunca un mosaico con huecos); vacío si ninguna tiene. [huella] da null cuando no hay imagen o está dañada.
+ * Devuelve hasta [cuantas], las que haya; vacío si ninguna tiene. [huella] da null cuando no hay imagen o está dañada.
  */
 suspend fun elegirPortadas(songs: List<Song>, cuantas: Int, huella: suspend (Song) -> String?): List<Song> {
     val elegidas = mutableListOf<Song>()
@@ -23,5 +23,5 @@ suspend fun elegirPortadas(songs: List<Song>, cuantas: Int, huella: suspend (Son
         probar(s)
         if (elegidas.size == cuantas) return elegidas
     }
-    return elegidas.take(1)
+    return elegidas
 }

@@ -21,6 +21,15 @@ object Settings {
     val coloresPortada: StateFlow<Boolean> = _coloresPortada
     private val _cristal = MutableStateFlow(false)
     val cristal: StateFlow<Boolean> = _cristal
+    private val _fondo = MutableStateFlow(Fondo.Negro)
+    val fondo: StateFlow<Fondo> = _fondo
+    private val _colorPrincipal = MutableStateFlow(ColorPrincipal.Azul)
+    val colorPrincipal: StateFlow<ColorPrincipal> = _colorPrincipal
+    private val _acentoDelFondo = MutableStateFlow(false)
+    val acentoDelFondo: StateFlow<Boolean> = _acentoDelFondo
+    /** El último color que dio el fondo de pantalla: se guarda para abrir ya con él, sin un salto de azul a otro color. */
+    private val _acentoVisto = MutableStateFlow<Int?>(null)
+    val acentoVisto: StateFlow<Int?> = _acentoVisto
     private val _defaultTab = MutableStateFlow(0)
     val defaultTab: StateFlow<Int> = _defaultTab
     private val _ordenPistas = MutableStateFlow(OrdenPistas.Fecha)
@@ -75,6 +84,10 @@ object Settings {
         _lowCovers.value = prefs.getBoolean("lowCovers", false)
         _coloresPortada.value = prefs.getBoolean("coloresPortada", true)
         _cristal.value = prefs.getBoolean("cristal", false)
+        _fondo.value = Fondo.entries.firstOrNull { it.name == prefs.getString("fondo", null) } ?: Fondo.Negro
+        _colorPrincipal.value = ColorPrincipal.entries.firstOrNull { it.name == prefs.getString("colorPrincipal", null) } ?: ColorPrincipal.Azul
+        _acentoDelFondo.value = prefs.getBoolean("acentoDelFondo", false)
+        _acentoVisto.value = if (prefs.contains("acentoVisto")) prefs.getInt("acentoVisto", 0) else null
         _defaultTab.value = prefs.getInt("defaultTab", 0)
         _ordenPistas.value = OrdenPistas.entries.firstOrNull { it.name == prefs.getString("ordenPistas", null) } ?: OrdenPistas.Fecha
         _eqPreset.value = prefs.getInt("eqPreset", 0)
@@ -106,6 +119,10 @@ object Settings {
     fun setLowCovers(v: Boolean) { _lowCovers.value = v; prefs.edit().putBoolean("lowCovers", v).apply() }
     fun setColoresPortada(v: Boolean) { _coloresPortada.value = v; prefs.edit().putBoolean("coloresPortada", v).apply() }
     fun setCristal(v: Boolean) { _cristal.value = v; prefs.edit().putBoolean("cristal", v).apply() }
+    fun setFondo(v: Fondo) { _fondo.value = v; prefs.edit().putString("fondo", v.name).apply() }
+    fun setColorPrincipal(v: ColorPrincipal) { setAcentoDelFondo(false); _colorPrincipal.value = v; prefs.edit().putString("colorPrincipal", v.name).apply() }
+    fun setAcentoDelFondo(v: Boolean) { _acentoDelFondo.value = v; prefs.edit().putBoolean("acentoDelFondo", v).apply() }
+    fun setAcentoVisto(v: Int) { if (v != _acentoVisto.value) { _acentoVisto.value = v; prefs.edit().putInt("acentoVisto", v).apply() } }
     fun setDefaultTab(v: Int) { _defaultTab.value = v; prefs.edit().putInt("defaultTab", v).apply() }
     fun setOrdenPistas(v: OrdenPistas) { _ordenPistas.value = v; prefs.edit().putString("ordenPistas", v.name).apply() }
     fun setEqPreset(v: Int) { _eqPreset.value = v; prefs.edit().putInt("eqPreset", v).apply() }

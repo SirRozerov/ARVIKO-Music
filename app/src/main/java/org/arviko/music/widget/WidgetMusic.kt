@@ -89,7 +89,9 @@ class WidgetMusic : AppWidgetProvider() {
         fun suena(p: Player): Boolean = !Util.shouldShowPlayButton(p)
 
         fun cambiarSuena(context: Context, suena: Boolean) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("suena", suena).apply()
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.contains("suena") && prefs.getBoolean("suena", false) == suena) return
+            prefs.edit().putBoolean("suena", suena).apply()
             pintar(context)
         }
 

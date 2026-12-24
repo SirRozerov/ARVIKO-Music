@@ -1,5 +1,23 @@
 # Cambios
 
+## 0.10.1
+
+- Añadir canciones desde dentro de una lista, ordenar canciones y listas arrastrando, y aviso de repetidas.
+- Las canciones que añades a una lista quedan de primeras.
+- Colores, modo claro, oscuro o negro, y color del fondo de pantalla.
+- Fundido con mezcla real entre canciones y temporizador que baja poco a poco.
+- «Sonando ahora», barra rápida, deshacer, borrar canciones del teléfono (siempre pregunta) y enviar la canción a otra app.
+- El mini reproductor crece hasta la portada, que vibra con la música, y ARVIKO canta con micrófono.
+- La barra de volumen deja la mayor parte para 0 a 100 y sale también con la letra, los menús y los avisos abiertos.
+- La portada de una lista muestra hasta cuatro fotos distintas.
+- ARVIKO Music sale en «Abrir con» al tocar un audio en tus archivos, en WhatsApp o en otra app.
+- Con la mezcla encendida, «Reproducir a continuación» suena de verdad después de la actual, y la Cola enseña el orden en que van a sonar.
+- La Cola se puede guardar como lista, y al arrastrar una canción la pantalla baja o sube sola.
+- Los álbumes con el mismo nombre de artistas distintos salen separados.
+- La pantalla no se apaga mientras lees la letra y la música suena.
+- Borrar o enviar varias canciones a la vez; borrar siempre pregunta.
+- Mejoras de rendimiento y un refuerzo de seguridad al pasar canciones por Wi-Fi.
+
 ## 0.9.2
 
 Primera versión pública.

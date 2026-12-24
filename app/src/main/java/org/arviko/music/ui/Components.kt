@@ -50,8 +50,6 @@ fun HeartButton(on: Boolean, modifier: Modifier = Modifier, lado: Dp = 20.dp, on
     }
 }
 
-val TenueIcono = Color(0xFF8593B5)
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
@@ -67,6 +65,7 @@ fun SongRow(
     onMore: () -> Unit = {},
     modifier: Modifier = Modifier,
     dato: String? = null,
+    asa: (@Composable () -> Unit)? = null,
 ) {
     val fondo by animateColorAsState(if (selected) ArvikoBlue.copy(alpha = 0.34f) else if (isCurrent) AzulHondo else Card, tween(180), label = "rowBg")
     val justa = anchoUtil() < 300f
@@ -95,10 +94,11 @@ fun SongRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextSoft, style = MaterialTheme.typography.bodySmall,
             )
         }
-        if (!justa) Text(dato ?: formatDuration(song.durationMs), Modifier.padding(start = 8.dp, end = if (selecting) 10.dp else 4.dp), color = if (isCurrent) ArvikoBlueSoft else TextSoft, style = MaterialTheme.typography.bodySmall)
+        if (!justa && asa == null) Text(dato ?: formatDuration(song.durationMs), Modifier.padding(start = 8.dp, end = if (selecting) 10.dp else 4.dp), color = if (isCurrent) ArvikoBlueSoft else TextSoft, style = MaterialTheme.typography.bodySmall)
         if (!selecting) {
             if (dato == null) HeartButton(isFavorite, Modifier.size(34.dp, 44.dp), 18.dp, onFavorite)
             IconButton(onMore, Modifier.size(34.dp, 44.dp)) { Icon(Ico.More, "Más opciones", tint = TenueIcono, modifier = Modifier.size(18.dp)) }
+            asa?.invoke()
         }
     }
 }
@@ -111,16 +111,22 @@ fun SelectionBar(
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onCancel: () -> Unit,
+    onSend: () -> Unit,
+    onDelete: () -> Unit,
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val acciones: @Composable () -> Unit = {
-        val gris = ButtonDefaults.filledTonalButtonColors(containerColor = CardTop, contentColor = Color(0xFFDCE5FA))
+        val gris = ButtonDefaults.filledTonalButtonColors(containerColor = CardTop, contentColor = TextoBoton)
         Button(onAddToList, shape = FormaBoton, colors = ButtonDefaults.buttonColors(containerColor = ArvikoBlue, contentColor = Color.White), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("A una lista") }
         FilledTonalButton(onPlayNext, shape = FormaBoton, colors = gris, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Sigue") }
         FilledTonalButton(onAddToQueue, shape = FormaBoton, colors = gris, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("A la cola") }
+        FilledTonalButton(onSend, shape = FormaBoton, colors = gris, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Enviar") }
     }
-    val quitar: @Composable () -> Unit = { if (onRemove != null) TextButton(onRemove) { Text("Quitar de la lista", color = RojoAviso) } }
+    val quitar: @Composable () -> Unit = {
+        if (onRemove != null) TextButton(onRemove) { Text("Quitar de la lista", color = RojoAviso) }
+        TextButton(onDelete) { Text("Borrar del teléfono", color = RojoAviso) }
+    }
     if (ventanaBaja()) {
         Row(modifier.fillMaxWidth().cristalO(CardHigh, FormaCaja).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,13 +144,13 @@ fun SelectionBar(
             IconButton(onCancel) { Icon(Ico.Close, "Cancelar", tint = TextSoft) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { acciones() }
-        quitar()
+        FlowRow { quitar() }
     }
 }
 
 @Composable
 fun BotonCabecera(icono: ImageVector, nombre: String, onClick: () -> Unit) =
-    IconButton(onClick, Modifier.size(48.dp)) { Icon(icono, nombre, tint = Color(0xFFC9D3EC), modifier = Modifier.size(21.dp)) }
+    IconButton(onClick, Modifier.size(48.dp)) { Icon(icono, nombre, tint = IconoClaro, modifier = Modifier.size(21.dp)) }
 
 /** Título de cada pestaña: nombre grande, cuántas cosas hay y los botones a la derecha. */
 @Composable
@@ -200,7 +206,7 @@ internal fun TextoDeBoton(text: String) = if (letraGrande() > 1.15f && ' ' in te
 private val FormaBoton = RoundedCornerShape(12.dp)
 
 @Composable
-internal fun GrisBoton() = ButtonDefaults.filledTonalButtonColors(containerColor = CardHigh, contentColor = Color(0xFFDCE5FA))
+internal fun GrisBoton() = ButtonDefaults.filledTonalButtonColors(containerColor = CardHigh, contentColor = TextoBoton)
 
 @Composable
 fun PrimaryButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -227,7 +233,13 @@ fun Collage(songs: List<Song>, size: Dp, shape: androidx.compose.ui.graphics.Sha
         else if (songs.isEmpty()) Icon(Ico.List, null, tint = ArvikoBlueLight, modifier = Modifier.align(Alignment.Center).size(size / 2))
         else {
             val fotos = rememberPortadas(songs, 4)
+            val px = (size.value * androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.density).toInt().coerceAtLeast(64)
             if (fotos?.size == 4) Column { for (r in 0..1) Row { for (col in 0..1) CoverArt(fotos[r * 2 + col], half, RoundedCornerShape(0.dp)) } }
+            else if (fotos?.size == 3) Row {
+                CoverFill(fotos[0], px, Modifier.size(half, size))
+                Column { for (n in 1..2) CoverArt(fotos[n], half, RoundedCornerShape(0.dp)) }
+            }
+            else if (fotos?.size == 2) Row { fotos.forEach { CoverFill(it, px, Modifier.size(half, size)) } }
             else CoverArt(fotos?.firstOrNull(), size, RoundedCornerShape(0.dp), esperando = fotos == null)
         }
     }
@@ -266,7 +278,7 @@ fun Ficha(icon: ImageVector, title: String, count: Int, tint: Color, modifier: M
 
 @Composable
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
-    val fondo by animateColorAsState(if (selected) ArvikoBlue else CardHigh, tween(180), label = "pill")
+    val fondo by animateColorAsState(if (selected) ArvikoBlue else if (LocalPaleta.current.clara) FondoCampo else CardHigh, tween(180), label = "pill")
     Text(
         text, color = if (selected) Color.White else TextSoft, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
         modifier = Modifier.clip(FormaBoton).background(fondo).pulsable().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),

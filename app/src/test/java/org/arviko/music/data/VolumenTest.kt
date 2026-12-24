@@ -44,6 +44,14 @@ class VolumenTest {
         assertEquals(300, Volumen.ajustarPedido(280f))
     }
 
+    @Test fun deCeroACienOcupaLaMayorParteDeLaBarra() {
+        assertEquals(0f, Volumen.sitio(0))
+        assertEquals(0.765f, Volumen.sitio(100))
+        assertEquals(1f, Volumen.sitio(300))
+        for (n in (0..100 step 10) + listOf(200, 300)) assertEquals(n, Volumen.nivelEnSitio(Volumen.sitio(n)))
+        assertEquals("rozar la franja no amplifica", 100, Volumen.nivelEnSitio(0.80f))
+    }
+
     @Test fun elNivelSeCalculaDelVolumenDelTelefonoYLaGanancia() {
         assertEquals(50, Volumen.nivelActual(5, 10, 100))
         assertEquals(100, Volumen.nivelActual(15, 15, 100))

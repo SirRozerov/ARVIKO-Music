@@ -71,16 +71,16 @@ fun BotonPildora(texto: String, modifier: Modifier = Modifier, icono: ImageVecto
             .clickable(onClick = alTocar).padding(horizontal = 18.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icono != null) { Icon(icono, null, tint = Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-        TextoQueCabe(texto, MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.Center)
+        if (icono != null) { Icon(icono, null, tint = if (contorno) Fuerte else Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+        TextoQueCabe(texto, MaterialTheme.typography.labelLarge, color = if (contorno) Fuerte else Color.White, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 fun AvisoRecuadro(texto: String, modifier: Modifier = Modifier) {
     Text(
-        texto, color = Color(0xFFFFD27A), style = MaterialTheme.typography.bodyMedium,
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF3A2A06)).padding(16.dp),
+        texto, color = LocalPaleta.current.avisoTexto, style = MaterialTheme.typography.bodyMedium,
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LocalPaleta.current.avisoFondo).padding(16.dp),
     )
 }
 
@@ -129,13 +129,13 @@ fun BarraPestanas(pestanas: List<Pair<String, ImageVector>>, elegida: Int, alEle
         Row {
             pestanas.forEachIndexed { i, (nombre, icono) ->
                 val activa = i == elegida
-                val color by animateColorAsState(if (activa) Color.White else if (vidrio) Color(0xFFDCE5FA) else TextSoft, tween(200), label = "color")
+                val color by animateColorAsState(if (activa) Color.White else if (vidrio) TextoBoton else TextSoft, tween(200), label = "color")
                 Column(
                     Modifier.width(ancho).heightIn(min = alto).clickable(remember { MutableInteractionSource() }, null) { alElegir(i) }.padding(top = arriba),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) { Icon(icono, nombre, tint = color, modifier = Modifier.size(20.dp)) }
-                    if (!sinNombres) TextoAjustado(nombre, MaterialTheme.typography.labelSmall, Modifier.padding(start = 1.dp, end = 1.dp, top = 3.dp), color, if (activa) FontWeight.SemiBold else null)
+                    if (!sinNombres) TextoAjustado(nombre, MaterialTheme.typography.labelSmall, Modifier.padding(start = 1.dp, end = 1.dp, top = 3.dp), if (activa) Fuerte else color, if (activa) FontWeight.SemiBold else null)
                 }
             }
         }
@@ -199,7 +199,7 @@ fun Bienvenida(permitido: Boolean, alPedir: () -> Unit, alTerminar: () -> Unit) 
                 Text("¡Hola! Soy ARVIKO Music", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text("Tu música, sin complicaciones:", color = TextSoft, textAlign = TextAlign.Center)
                 TarjetaPunto(Ico.Note, "Toda tu música junta", "Pistas, artistas, álbumes y listas")
-                TarjetaPunto(Ico.Equalizer, "Suena como tú quieres", "Ecualizador, fundidos y volumen parejo")
+                TarjetaPunto(Ico.Equalizer, "Suena como tú quieres", "Ecualizador, mezcla entre canciones y volumen parejo")
                 TarjetaPunto(Ico.Cloud, "Tu música de Telegram", "De los canales y grupos que ya sigues")
                 Text("Usa la API de Telegram, pero es una app independiente: no es de Telegram ni está respaldada por Telegram.", color = TextSoft, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))

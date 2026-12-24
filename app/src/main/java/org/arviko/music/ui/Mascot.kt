@@ -41,6 +41,9 @@ import kotlin.random.Random
 // Lo propio de Music son sus audífonos blancos con copas azules, que se iluminan al ritmo.
 enum class MascotMood(val descripcion: String, val fotogramas: Int, val ms: Long, val vueltas: Int) {
     Dancing("ARVIKO baila al ritmo de la música", 8, 200, 0),
+    Singing("ARVIKO canta con su micrófono", 8, 210, 0),
+    MicOut("ARVIKO saca el micrófono", 4, 130, 1),
+    MicAway("ARVIKO guarda el micrófono", 4, 130, 1),
     Sleeping("ARVIKO duerme: la música está en pausa", 6, 600, 0),
     Loading("ARVIKO prepara el disco", 8, 170, 0),
     Greeting("ARVIKO te saluda", 8, 170, 3),
@@ -77,7 +80,7 @@ fun Mascot(mood: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modifier) {
     LaunchedEffect(mood, quieta) {
         f = 0
         if (quieta) return@LaunchedEffect
-        if (mood == MascotMood.Dancing) {
+        if (mood == MascotMood.Dancing || mood == MascotMood.Singing) {
             // Baila con los golpes de la música; si no se oye ritmo claro, sigue a su paso de siempre.
             var visto = Pulso.golpes
             var ultimo = SystemClock.uptimeMillis()
@@ -98,6 +101,8 @@ fun Mascot(mood: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modifier) {
         }
         val limite = if (mood.vueltas > 0) mood.vueltas * mood.fotogramas else Int.MAX_VALUE
         var pasos = 0
+        // El micrófono se queda en su última postura: volver a la primera sería verlo saltar.
+        if (mood == MascotMood.MicOut || mood == MascotMood.MicAway) { while (f < mood.fotogramas - 1) { delay(mood.ms); withFrameNanos { }; f++ }; return@LaunchedEffect }
         while (pasos < limite) {
             delay(mood.ms)
             // Sin cuadros (app en segundo plano, pantalla apagada) la animación espera aquí dormida.
@@ -116,7 +121,8 @@ fun Mascot(mood: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modifier) {
         if (!primera) salto.snapTo(0.75f)
         salto.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
     }
-    val imagen = remember(mood, f, luz) { fotograma(mood, f, luz) }
+    val sobreClaro = LocalPaleta.current.clara
+    val imagen = remember(mood, f, luz, sobreClaro) { fotograma(mood, f, luz, sobreClaro) }
     Canvas(modifier.size(size).graphicsLayer {
         scaleX = salto.value * (2f - golpe.value)
         scaleY = salto.value * golpe.value
@@ -126,21 +132,45 @@ fun Mascot(mood: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modifier) {
     }
 }
 
-private val fotogramas = HashMap<Triple<MascotMood, Int, Boolean>, ImageBitmap>()
+private data class Cuadro(val mood: MascotMood, val f: Int, val luz: Boolean, val sobreClaro: Boolean)
+private val fotogramas = HashMap<Cuadro, ImageBitmap>()
+// En modo claro los audífonos blancos se perdían contra el fondo.
+private val BLANCO_SOBRE_CLARO = Color(0xFF8299C2)
 
-fun fotograma(mood: MascotMood, f: Int, luz: Boolean = false): ImageBitmap = synchronized(fotogramas) {
-    fotogramas.getOrPut(Triple(mood, f, luz)) {
+fun fotograma(mood: MascotMood, f: Int, luz: Boolean = false, sobreClaro: Boolean = false): ImageBitmap = synchronized(fotogramas) {
+    fotogramas.getOrPut(Cuadro(mood, f, luz, sobreClaro)) {
         val bmp = ImageBitmap(32, 32)
         val lienzo = androidx.compose.ui.graphics.Canvas(bmp)
         val pincel = Paint()
         for ((k, c) in pixeles(mood, f, luz)) {
             val x = (k shr 32).toInt(); val y = (k and 0xffffffff).toInt()
-            pincel.color = c
+            pincel.color = if (sobreClaro && c == BLANCO) BLANCO_SOBRE_CLARO else c
             lienzo.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 1f, pincel)
         }
         bmp
     }
 }
+
+// Cabeza redonda con rejilla, aro dorado, mango y la mano que lo sujeta.
+private val MICROFONO = listOf(
+    "  ###        ",
+    " #112#       ",
+    "#13132#      ",
+    "#11313#      ",
+    "#23132o#     ",
+    " #212oom#    ",
+    "  ###omnm#   ",
+    "     #mnLLL  ",
+    "      #LLcc# ",
+    "       Lccs# ",
+    "        ssmn#",
+    "         #mm#",
+    "          ## ",
+)
+private val COLOR_MICRO = mapOf(
+    '#' to Color(0xFF0B1226), '1' to Color(0xFFF2F5FB), '2' to Color(0xFFC3CCDD), '3' to Color(0xFF7E8AA3),
+    'o' to ORO_M, 'm' to Color(0xFF46557F), 'n' to Color(0xFF8595BF), 'L' to LUZ, 'c' to CUERPO, 's' to SOMBRA,
+)
 
 internal fun pixeles(e: MascotMood, f: Int, luz: Boolean = false): Map<Long, Color> {
     val px = LinkedHashMap<Long, Color>()
@@ -164,7 +194,7 @@ internal fun pixeles(e: MascotMood, f: Int, luz: Boolean = false): Map<Long, Col
     }
 
     fun cuerpo(dx: Int = 0, dy: Int = 0, ojos: String = "normal", brazoI: Int = 0, brazoD: Int = 0, pies: Int = 0,
-               hy: Int = 0, conAudifonos: Boolean = true, ladeo: Int = 0) {
+               hy: Int = 0, conAudifonos: Boolean = true, ladeo: Int = 0, sinBrazoD: Boolean = false) {
         val x0 = 9 + dx; val y0 = 10 + dy
         val alto = 12
         val frente = ArrayList<Pair<Int, Int>>()
@@ -207,6 +237,10 @@ internal fun pixeles(e: MascotMood, f: Int, luz: Boolean = false): Map<Long, Col
                 rect(ex, ey + 1, 3, 1, OJO); rect(ex + 6, ey + 1, 3, 1, OJO)
                 rect(ex + 3, ey + 3, 3, 3, OJO); put(ex + 4, ey + 5, MEJ)
             }
+            "canta_bajo" -> {
+                for (o in listOf(ex, ex + 6)) { put(o, ey + 1, OJO); put(o + 1, ey, OJO); put(o + 2, ey + 1, OJO) }
+                rect(ex + 3, ey + 3, 3, 1, OJO)
+            }
             "preocupado" -> {
                 rect(ex, ey + 1, 2, 2, OJO); rect(ex + 6, ey + 1, 2, 2, OJO)
                 put(ex - 1, ey - 1, OJO); put(ex, ey - 2, OJO); put(ex + 7, ey - 2, OJO); put(ex + 8, ey - 1, OJO)
@@ -246,10 +280,31 @@ internal fun pixeles(e: MascotMood, f: Int, luz: Boolean = false): Map<Long, Col
         put(ex - 1, ey + 3, MEJ); put(ex + 9, ey + 3, MEJ)
         if (conAudifonos) audifonos(x0, y0, hy, luz, ladeo)
         bI.forEach { (x, y) -> put(x, y, if (brazoI >= 4 && y == y0 + 6 - brazoI) CUERPO else LADO) }
-        for (i in 0..1) for (j in 0..2) put(bDx + i, y0 + 6 - brazoD + j, when { j == 0 && brazoD >= 4 -> LUZ; i == 0 -> CUERPO; else -> SOMBRA })
+        if (!sinBrazoD) for (i in 0..1) for (j in 0..2) put(bDx + i, y0 + 6 - brazoD + j, when { j == 0 && brazoD >= 4 -> LUZ; i == 0 -> CUERPO; else -> SOMBRA })
+    }
+
+    // [alto]: 0 junto a la boca; más, el micrófono todavía va por debajo.
+    fun micro(dx: Int, dy: Int, alto: Int) {
+        val x0 = 9 + dx + 9; val y0 = 10 + dy + 7 + alto
+        MICROFONO.forEachIndexed { j, fila -> fila.forEachIndexed { i, c -> COLOR_MICRO[c]?.let { put(x0 + i, y0 + j, it) } } }
     }
 
     when (e) {
+        // Canta: se mece con el golpe, abre y cierra la boca y levanta la otra mano en lo más alto.
+        MascotMood.Singing -> {
+            val dx = listOf(-2, -2, -1, 0, 0, 0, -1, -2)[f]; val dy = if (f % 2 == 0) 0 else -1
+            cuerpo(dx = dx, dy = dy, ojos = if (f % 2 == 0) "canta" else "canta_bajo", brazoI = if (f in 3..5) 5 else 1, sinBrazoD = true, pies = f / 2)
+            micro(dx, dy, 0)
+            nota(27, 8 - (f % 4) * 2, if (f % 2 == 0) CIAN else AZUL_CLARO)
+            if (f >= 4) nota(1, 9 - (f - 4) * 2, AZUL_CLARO)
+            if (luz) { put(1, 15, PICO); put(30, 13, PICO) }
+        }
+        MascotMood.MicOut, MascotMood.MicAway -> {
+            val paso = if (e == MascotMood.MicOut) f else 3 - f
+            cuerpo(ojos = if (paso == 3) "alegre" else "mira_der", dx = -1, brazoI = 0, sinBrazoD = paso > 0)
+            if (paso > 0) micro(-1, 0, (3 - paso) * 3)
+            if (paso == 3) { put(25, 14, BLANCO); put(26, 12, PICO) }
+        }
         // Baile: cuatro pasos distintos (meneo, brazos arriba, robot y canta) que cambian con cada golpe de la música.
         MascotMood.Dancing -> {
             val paso = f / 2

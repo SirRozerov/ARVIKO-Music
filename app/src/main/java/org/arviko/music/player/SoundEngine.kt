@@ -3,6 +3,7 @@ package org.arviko.music.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
@@ -27,7 +28,7 @@ import kotlin.math.pow
 
 // Todo lo que cambia el volumen pasa por aquí: igualar canciones, fundidos entre pistas y al pausar.
 // Se usa el volumen del reproductor porque va al ritmo de lo que se oye; el ecualizador va unos instantes adelantado.
-class SoundEngine(private val context: Context, private val exo: ExoPlayer, private val eq: EqProcessor) : ForwardingPlayer(exo) {
+class SoundEngine(private val context: Context, private val exo: ExoPlayer, private val eq: EqProcessor, private val crearDespedida: ((EqProcessor) -> ExoPlayer)? = null) : ForwardingPlayer(exo) {
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -49,10 +50,21 @@ class SoundEngine(private val context: Context, private val exo: ExoPlayer, priv
     private var ramp: Runnable? = null
     private var haciaSilencio = false
 
+    // Van antes de init: allí ya se usan, y Kotlin prepara las variables en el orden en que están escritas.
+    private val eqDespedida = EqProcessor(marcaPulso = false)
+    private var cruce: Cruce? = null
+    private var pasandoYo = false
+    private var cruceFallido: String? = null
+
     init {
         exo.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 cameByItself = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                if (!pasandoYo) soltarCruce()
+            }
+
+            override fun onPositionDiscontinuity(antes: Player.PositionInfo, ahora: Player.PositionInfo, reason: Int) {
+                if (!pasandoYo && reason == Player.DISCONTINUITY_REASON_SEEK) soltarCruce()
             }
 
             override fun onEvents(player: Player, events: Player.Events) {
@@ -61,10 +73,11 @@ class SoundEngine(private val context: Context, private val exo: ExoPlayer, priv
             }
         })
         scope.launch {
-            combine(Settings.eqPreset, Settings.eqCustom) { p, c -> Eq.gains(p, c) }.collect { eq.gainsDb = it }
+            combine(Settings.eqPreset, Settings.eqCustom) { p, c -> Eq.gains(p, c) }.collect { eq.gainsDb = it; eqDespedida.gainsDb = it }
         }
         scope.launch { Settings.normalize.collect { normalize = it; resolveGain(true) } }
         scope.launch { Settings.fadeSeconds.collect { fadeMs = it * 1000L; update() } }
+        scope.launch { Dormir.plan.collect { exo.pauseAtEndOfMediaItems = it is PlanDeSueno.AlAcabarLaCancion; update() } }
         scope.launch { Settings.fadePause.collect { fadePause = it } }
         scope.launch { Settings.skipSilence.collect { exo.skipSilenceEnabled = it } }
     }
@@ -129,6 +142,7 @@ class SoundEngine(private val context: Context, private val exo: ExoPlayer, priv
 
     fun shutdown() {
         cancelRamp()
+        soltarCruce()
         handler.removeCallbacks(tick)
         scope.cancel()
     }
@@ -202,36 +216,137 @@ class SoundEngine(private val context: Context, private val exo: ExoPlayer, priv
         if (abs(trackGain - targetGain) > 0.001f) {
             trackGain += (targetGain - trackGain).coerceIn(-GAIN_STEP, GAIN_STEP)
         }
+        val esperaCruce = atenderCruce()
         apply()
-        if (!exo.isPlaying) return
+        val mezclando = cruce?.fase == Fase.Mezclando && exo.playWhenReady
+        if (!exo.isPlaying && !mezclando) return
         val settling = abs(trackGain - targetGain) > 0.001f
         val pos = exo.currentPosition
         val dur = exo.duration
         val fadeIn = if (fadeMs > 0 && cameByItself) fadeMs / 2 - pos else -1
-        val fadeOutStart = if (fadeMs > 0 && dur > 0 && exo.hasNextMediaItem()) dur - fadeMs - pos else Long.MAX_VALUE
+        val fadeOutStart = if (seApagaAlFinal(dur)) dur - fadeMs - pos else Long.MAX_VALUE
         val delay = when {
             settling || fadeIn > 0 || fadeOutStart <= 0 -> 40L
-            fadeOutStart < Long.MAX_VALUE -> fadeOutStart.coerceIn(40L, 10_000L)
-            else -> return
+            else -> fadeOutStart
         }
-        handler.postDelayed(tick, delay)
+        val proximo = minOf(delay, esperaCruce, esperaSueno())
+        if (proximo == Long.MAX_VALUE) return
+        handler.postDelayed(tick, proximo.coerceIn(10L, 10_000L))
     }
 
     private fun edgeMul(): Float {
+        cruce?.let { return if (it.fase == Fase.Mezclando) Mezcla.entra(it.avance()) else 1f - it.relevo() }
         if (fadeMs <= 0) return 1f
         val pos = exo.currentPosition
         val dur = exo.duration
         var m = 1f
         if (cameByItself && pos < fadeMs / 2) m = minOf(m, pos / (fadeMs / 2f))
-        if (dur > 0 && exo.hasNextMediaItem() && dur - pos < fadeMs) m = minOf(m, (dur - pos) / fadeMs.toFloat())
+        if (seApagaAlFinal(dur) && dur - pos < fadeMs) m = minOf(m, (dur - pos) / fadeMs.toFloat())
         val x = m.coerceIn(0f, 1f)
         return x * x * (3 - 2 * x)
     }
 
     private fun apply() {
-        val v = (trackGain * edgeMul() * pauseMul).coerceIn(0f, 1f)
+        val comun = pauseMul * suenoMul()
+        val v = (trackGain * edgeMul() * comun).coerceIn(0f, 1f)
         if (abs(exo.volume - v) > 0.0005f) exo.volume = v
+        cruce?.let { it.despedida.volume = (it.ganancia * comun * if (it.fase == Fase.Mezclando) Mezcla.sale(it.avance()) else it.relevo()).coerceIn(0f, 1f) }
     }
+
+    private fun suenoMul(): Float = when (val p = Dormir.plan.value) {
+        null -> 1f
+        is PlanDeSueno.ALaHora -> Dormir.volumen(p.finMs - SystemClock.elapsedRealtime(), Dormir.bajadaALaHora(p.totalMs))
+        PlanDeSueno.AlAcabarLaCancion -> exo.duration.let { d -> if (d <= 0) 1f else Dormir.volumen(d - exo.currentPosition, Dormir.bajadaDeCancion(d)) }
+    }
+
+    private fun esperaSueno(): Long {
+        val falta = when (val p = Dormir.plan.value) {
+            null -> return Long.MAX_VALUE
+            is PlanDeSueno.ALaHora -> p.finMs - SystemClock.elapsedRealtime() - Dormir.bajadaALaHora(p.totalMs)
+            PlanDeSueno.AlAcabarLaCancion -> exo.duration.let { d -> if (d <= 0) 1_000L else d - exo.currentPosition - Dormir.bajadaDeCancion(d) }
+        }
+        return falta.coerceAtLeast(60L)
+    }
+
+    // Mezcla de verdad: un segundo reproductor toca el final de la canción que se va mientras el de siempre ya empieza la siguiente.
+    // El de siempre es el que manda (aviso, widget, cola): el segundo solo se despide y desaparece.
+    private enum class Fase { Lista, Relevo, Mezclando }
+
+    private class Cruce(val despedida: ExoPlayer, val id: String, val desde: Long, val dura: Long, val ganancia: Float) {
+        var fase = Fase.Lista
+        var pedidoEn = 0L
+        var relevoEn = 0L
+        var base = 0L
+        fun relevo() = if (relevoEn == 0L) 0f else ((SystemClock.uptimeMillis() - relevoEn) / RELEVO_MS).coerceIn(0f, 1f)
+        fun avance() = ((despedida.currentPosition - base).toFloat() / dura).coerceIn(0f, 1f)
+    }
+
+    private fun soltarCruce() {
+        cruce?.despedida?.release()
+        cruce = null
+    }
+
+    private fun puedeCruzar(): Boolean {
+        val item = exo.currentMediaItem ?: return false
+        if (crearDespedida == null || fadeMs <= 0 || item.mediaId == cruceFallido || exo.repeatMode == Player.REPEAT_MODE_ONE) return false
+        if (Dormir.plan.value is PlanDeSueno.AlAcabarLaCancion) return false
+        val sigue = exo.nextMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }?.let(exo::getMediaItemAt) ?: return false
+        // Las de Telegram sin guardar llegan por internet: abrirlas dos veces las cortaría.
+        if (item.mediaId.startsWith("-") || sigue.mediaId.startsWith("-")) return false
+        return (sigue.mediaMetadata.durationMs ?: Long.MAX_VALUE) > fadeMs * 2 && exo.duration >= fadeMs * 3
+    }
+
+    // Lo de antes, bajar una y luego subir la otra, queda para cuando no se pueden mezclar.
+    private fun seApagaAlFinal(duracion: Long) = fadeMs > 0 && duracion > 0 && cruce == null && exo.hasNextMediaItem() && !puedeCruzar()
+
+    /** Avanza la mezcla si toca y dice en cuántos milisegundos hay que volver a mirar. */
+    private fun atenderCruce(): Long {
+        val c = cruce
+        val debeSonar = exo.playWhenReady && exo.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        if (c != null && c.fase == Fase.Mezclando) {
+            c.despedida.playWhenReady = debeSonar
+            if (c.avance() >= 1f || c.despedida.playbackState == Player.STATE_ENDED || c.despedida.playerError != null || exo.playbackState == Player.STATE_IDLE) { soltarCruce(); return Long.MAX_VALUE }
+            return 30L
+        }
+        if (!puedeCruzar()) { soltarCruce(); return Long.MAX_VALUE }
+        val pos = exo.currentPosition
+        if (c == null) {
+            val falta = exo.duration - fadeMs - PREPARAR_ANTES_MS - pos
+            if (falta > 0) return falta
+            if (!exo.isPlaying) return Long.MAX_VALUE
+            val desde = Mezcla.inicio(pos, exo.duration, fadeMs) ?: return Long.MAX_VALUE
+            val item = exo.currentMediaItem ?: return Long.MAX_VALUE
+            val otro = crearDespedida?.invoke(eqDespedida) ?: return Long.MAX_VALUE
+            if (exo.audioSessionId != androidx.media3.common.C.AUDIO_SESSION_ID_UNSET) otro.audioSessionId = exo.audioSessionId
+            otro.skipSilenceEnabled = exo.skipSilenceEnabled
+            otro.volume = 0f
+            otro.setMediaItem(item, desde + ARRANQUE_MS)
+            otro.prepare()
+            cruce = Cruce(otro, item.mediaId, desde, (exo.duration - desde - ARRANQUE_MS).coerceAtLeast(1), trackGain)
+            return 40L
+        }
+        val ahora = SystemClock.uptimeMillis()
+        when {
+            c.id != exo.currentMediaItem?.mediaId -> soltarCruce()
+            c.despedida.playerError != null -> fallarCruce(c)
+            c.fase == Fase.Lista && pos < c.desde -> return c.desde - pos
+            c.fase == Fase.Lista -> { c.fase = Fase.Relevo; c.pedidoEn = ahora; c.despedida.playWhenReady = debeSonar }
+            c.relevoEn == 0L -> {
+                c.despedida.playWhenReady = debeSonar
+                if (c.despedida.isPlaying && c.despedida.currentPosition > c.desde + ARRANQUE_MS + 20) c.relevoEn = ahora
+                else if (ahora - c.pedidoEn > 1_200 && debeSonar) fallarCruce(c)
+            }
+            c.relevo() >= 1f -> {
+                c.fase = Fase.Mezclando
+                c.base = c.despedida.currentPosition
+                pasandoYo = true
+                try { exo.seekToNextMediaItem() } finally { pasandoYo = false }
+            }
+        }
+        return 15L
+    }
+
+    private fun fallarCruce(c: Cruce) { cruceFallido = c.id; soltarCruce() }
 
     companion object {
         // -14 LUFS es el nivel que usan las plataformas grandes; las canciones más fuertes bajan, las más suaves se quedan como están.
@@ -239,6 +354,10 @@ class SoundEngine(private val context: Context, private val exo: ExoPlayer, priv
         private const val REPLAYGAIN_LUFS = -18f
         private const val PAUSE_FADE_MS = 220L
         private const val GAIN_STEP = 0.03f
+        private const val PREPARAR_ANTES_MS = 4_000L
+        private const val RELEVO_MS = 80f
+        // Lo que tarda en empezar a oírse el segundo reproductor: se le adelanta el punto para que no repita un pedacito.
+        private const val ARRANQUE_MS = 80L
 
         fun dbToGain(db: Float) = 10f.pow(db.coerceAtMost(0f) / 20f)
 

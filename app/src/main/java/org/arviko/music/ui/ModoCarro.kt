@@ -27,7 +27,7 @@ import org.arviko.music.data.Song
 
 /** Pantalla para el carro: pocas cosas, enormes y quietas. No se apaga sola mientras está abierta. */
 @Composable
-fun ModoCarro(vm: MusicViewModel, pendiente: Song?, onSeguir: (salto: Int) -> Unit, onCerrar: () -> Unit) {
+fun ModoCarro(vm: MusicViewModel, pendiente: Song?, onSeguir: (salto: Int) -> Unit, onCerrar: () -> Unit) = SiempreOscuro {
     val state by vm.player.state.collectAsState()
     val favoritas by vm.favoriteIds.collectAsState()
     val conColor by Settings.coloresPortada.collectAsState()
@@ -47,7 +47,7 @@ fun ModoCarro(vm: MusicViewModel, pendiente: Song?, onSeguir: (salto: Int) -> Un
         val titulos: @Composable (Modifier) -> Unit = { m ->
             Column(m.padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 TextoQueCabe(song?.title ?: "Nada sonando", MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, lineHeight = 40.sp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLineas = if (this@BoxWithConstraints.maxHeight < 420.dp) 2 else 3)
-                if (song != null) TextoQueCabe(song.artist, MaterialTheme.typography.titleLarge, Modifier.padding(top = 8.dp), color = Color(0xFFDCE5FA), textAlign = TextAlign.Center, maxLineas = 1)
+                if (song != null) TextoQueCabe(song.artist, MaterialTheme.typography.titleLarge, Modifier.padding(top = 8.dp), color = TextoBoton, textAlign = TextAlign.Center, maxLineas = 1)
             }
         }
         val botones: @Composable (Modifier) -> Unit = { m ->

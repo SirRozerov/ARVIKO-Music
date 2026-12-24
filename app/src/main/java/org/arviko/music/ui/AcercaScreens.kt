@@ -86,8 +86,8 @@ fun TarjetaActualizar() {
                         else -> MascotMood.Greeting
                     }, 72.dp)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text("ARVIKO Music", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("Versión ${nombreInstalado(c)}", color = Color(0xFFD3DEFF))
+                        Text("ARVIKO Music", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Fuerte)
+                        Text("Versión ${nombreInstalado(c)}", color = TextoBoton)
                         Text(
                             when {
                                 buscando -> "Estoy mirando si hay algo nuevo…"
@@ -109,7 +109,7 @@ fun TarjetaActualizar() {
                         buscando = false
                     }
                 }
-                (resultado as? EstadoActualizacion.NoSePudo)?.let { Text("No se pudo comprobar: ${it.motivo}.", color = Color(0xFFFFB4AB)) }
+                (resultado as? EstadoActualizacion.NoSePudo)?.let { Text("No se pudo comprobar: ${it.motivo}.", color = RojoAviso) }
             }
     (resultado as? EstadoActualizacion.Nueva)?.let { r ->
         AlertDialog(
@@ -146,8 +146,8 @@ fun TarjetaVersionNueva() {
             .background(AzulHondo).aparecer(0).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Hay una versión nueva: $nombre", fontWeight = FontWeight.Bold, color = Color.White)
-        Text("Se descarga desde la web de ARVIKO. Al instalarla encima, tu música se queda.", color = Color(0xFFD3DEFF), style = MaterialTheme.typography.bodySmall)
+        Text("Hay una versión nueva: $nombre", fontWeight = FontWeight.Bold, color = Fuerte)
+        Text("Se descarga desde la web de ARVIKO. Al instalarla encima, tu música se queda.", color = TextoBoton, style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("Descargar") { abrirWeb(c, url) }
             TextButton({ VersionNueva.descartar(c); NovedadUi.cambios++ }) { Text("Ahora no") }

@@ -35,7 +35,12 @@ class PortadasTest {
     @Test fun elMosaicoSeLlenaConLasSiguientesEnSuOrden() =
         assertEquals(listOf(2L, 4L, 5L, 7L), elegir((1L..9).map { cancion(it) }, 4, mapOf(2L to "a", 4L to "b", 5L to "c", 7L to "d", 8L to "e")))
 
-    @Test fun conMenosDeCuatroSaleUnaSola() = assertEquals(listOf(2L), elegir((1L..9).map { cancion(it) }, 4, mapOf(2L to "a", 4L to "b", 5L to "c")))
+    @Test fun conMenosDeCuatroSalenLasQueHaya() {
+        val canciones = (1L..9).map { cancion(it) }
+        assertEquals(listOf(2L, 4L, 5L), elegir(canciones, 4, mapOf(2L to "a", 4L to "b", 5L to "c")))
+        assertEquals(listOf(2L, 4L), elegir(canciones, 4, mapOf(2L to "a", 4L to "b", 5L to "a")))
+        assertEquals(listOf(2L), elegir(canciones, 4, mapOf(2L to "a")))
+    }
 
     @Test fun noRepiteLaMismaImagen() =
         assertEquals(listOf(1L, 3L, 4L, 5L), elegir((1L..5).map { cancion(it) }, 4, mapOf(1L to "a", 2L to "a", 3L to "b", 4L to "c", 5L to "d")))

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,11 +92,11 @@ private fun TarjetaMezcla(nombre: String, lista: List<Song>, alTocar: () -> Unit
         Box(Modifier.fillMaxWidth().height(104.dp).clip(FormaFila)) {
             CoverFillDe(lista, 420, Modifier.fillMaxSize())
             Row(
-                Modifier.align(Alignment.BottomEnd).padding(7.dp).clip(RoundedCornerShape(7.dp)).background(Black.copy(alpha = 0.72f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.align(Alignment.BottomEnd).padding(7.dp).clip(RoundedCornerShape(7.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Ico.Play, null, tint = Color.White, modifier = Modifier.size(9.dp))
-                Text(lista.size.toString(), Modifier.padding(start = 5.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
+                Text(lista.size.toString(), Modifier.padding(start = 5.dp), color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
             }
         }
         Text(nombre, Modifier.padding(top = 7.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -138,7 +139,15 @@ fun TracksScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
     val orden by Settings.ordenPistas.collectAsState()
     val shown = remember(songs, orden) { songs.enOrden(orden) }
     var eligiendo by remember { mutableStateOf(false) }
-    SongList(shown, vm, header = {
+    val desplazada = androidx.compose.foundation.lazy.rememberLazyListState()
+    val ambito = rememberCoroutineScope()
+    val estado by vm.player.state.collectAsState()
+    val donde = remember(shown, estado.currentId) { shown.indexOfFirst { it.id == estado.currentId } }
+    // La cabecera es la fila 0; se deja una canción por encima para que se vea dónde está.
+    val irALaQueSuena: () -> Unit = { ambito.launch { desplazada.animateScrollToItem(donde.coerceAtLeast(0) + if (donde > 0) 0 else 1) } }
+    val lejos by remember(donde) { derivedStateOf { donde >= 0 && desplazada.firstVisibleItemIndex > 0 && desplazada.layoutInfo.visibleItemsInfo.none { it.index == donde + 1 } } }
+    Box {
+    SongList(shown, vm, lista = desplazada, letra = { s -> letraDeOrden(s, orden) }, header = {
         Column {
             Cabecera("Pistas", songs.size) { BuscarYAjustes(onOpen) }
             FlowRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -161,9 +170,20 @@ fun TracksScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
                     }
                 }
             }
+            if (donde >= 0) SecondaryButton("Sonando ahora", Ico.Note, Modifier.padding(start = 12.dp, bottom = 4.dp), irALaQueSuena)
         }
     })
+    androidx.compose.animation.AnimatedVisibility(lejos, Modifier.align(Alignment.TopCenter).padding(top = 8.dp), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        PrimaryButton("Sonando ahora", Ico.Note, onClick = irALaQueSuena)
+    }
+    }
 }
+
+private fun letraDeOrden(s: Song, orden: OrdenPistas): String? = when (orden) {
+    OrdenPistas.Titulo -> s.title
+    OrdenPistas.Artista -> s.artist
+    else -> null
+}?.trim()?.firstOrNull()?.let { if (it.isLetter()) fold(it.toString()).uppercase() else "#" }
 
 @Composable
 fun ArtistsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
@@ -202,9 +222,21 @@ fun ListsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var abriendo by remember { mutableStateOf(false) }
     val automaticas by vm.automaticas.collectAsState()
-    val albumes = remember(allSongs) { allSongs.map { it.album }.distinct().size }
+    val albumes = remember(allSongs) { org.arviko.music.data.albumesDe(allSongs).size }
     val carpetas = remember(allSongs) { allSongs.map { it.path.substringBeforeLast('/', "") }.distinct().size }
-    LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val porLista = remember(items, allSongs) { vm.cancionesPorLista(items, vm.songMap()) }
+    val ambito = rememberCoroutineScope()
+    var enPantalla by remember(playlists) { mutableStateOf(playlists) }
+    val desplazada = androidx.compose.foundation.lazy.rememberLazyListState()
+    val arrastre = rememberArrastre(
+        desplazada, esMovible = { k -> enPantalla.any { it.id == k } },
+        alPasar = { que, destino, despues ->
+            val a = enPantalla.firstOrNull { it.id == que }; val b = enPantalla.firstOrNull { it.id == destino }
+            if (a != null && b != null) enPantalla = enPantalla.moverJuntoA(a, b, despues)
+        },
+        alSoltar = { vm.ordenarListas(enPantalla.map { it.id }) },
+    )
+    LazyColumn(state = desplazada, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         item {
             Box(Modifier.sinMargen(8.dp)) {
                 Cabecera("Listas", playlists.size) {
@@ -234,12 +266,12 @@ fun ListsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
             }
         }
         item { SectionTitle("Tus listas", Modifier.offset(x = (-8).dp)) }
-        if (playlists.isEmpty()) item { EmptyState(Ico.List, mood = MascotMood.Greeting, text = "Aún no tienes listas. Toca + para crear una, o mantén pulsada una canción y elige «A una lista».") }
-        items(playlists, key = { it.id }) { p -> FilaLista(p, vm.songsOf(p.id, items, vm.songMap()), vm, Modifier.animateItem()) { onOpen(Dest.Playlist(p.id)) } }
+        if (playlists.isEmpty()) item { EmptyState(Ico.List, mood = MascotMood.Greeting, text = "Aún no tienes listas. Toca + para crear una, o toca los tres puntos de una canción y elige «Añadir a una lista».") }
+        items(enPantalla, key = { it.id }) { p -> FilaLista(p, porLista[p.id].orEmpty(), vm, filaMovible(arrastre, p.id), Modifier.arrastrar(arrastre, p.id, alMantener = true)) { onOpen(Dest.Playlist(p.id)) } }
         if (automaticas.isNotEmpty()) item { SectionTitle("Se hacen solas", Modifier.offset(x = (-8).dp)) }
         items(automaticas.entries.toList(), key = { it.key.name }) { (l, canciones) -> FilaAutomatica(l, canciones, vm, Modifier.animateItem()) { onOpen(Dest.Auto(l)) } }
     }
-    if (creating) NameDialog("Nueva lista", "", { creating = false }) { vm.createPlaylist(it); creating = false }
+    if (creating) NameDialog("Nueva lista", "", { creating = false }) { creating = false; ambito.launch { onOpen(Dest.Playlist(vm.crearLista(it, emptyList()))) } }
     if (abriendo) AbrirListaDialogo({ abriendo = false }) { abriendo = false; onOpen(Dest.ListaRecibida(it)) }
 }
 
@@ -259,13 +291,13 @@ private fun FilaAutomatica(lista: org.arviko.music.data.ListaAuto, canciones: Li
 }
 
 @Composable
-private fun FilaLista(lista: PlaylistEntity, canciones: List<Song>, vm: MusicViewModel, modifier: Modifier, onOpen: () -> Unit) {
+private fun FilaLista(lista: PlaylistEntity, canciones: List<Song>, vm: MusicViewModel, modifier: Modifier, alMantener: Modifier, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var renombrando by remember { mutableStateOf(false) }
     var eliminando by remember { mutableStateOf(false) }
     var compartiendo by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().clip(FormaFila).background(Card).aparecer(0).pulsable().clickable(onClick = onOpen).heightIn(min = 62.dp).padding(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+        modifier.fillMaxWidth().clip(FormaFila).background(Card).aparecer(0).pulsable().clickable(onClick = onOpen).then(alMantener).heightIn(min = 62.dp).padding(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Collage(canciones, 48.dp, RoundedCornerShape(11.dp), lista.coverPath)
@@ -317,55 +349,66 @@ fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (Str
 @Composable
 fun QueueScreen(vm: MusicViewModel, onBack: () -> Unit) {
     val player by vm.player.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val rowHeight = maxOf(57.dp, with(androidx.compose.ui.platform.LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() + MaterialTheme.typography.bodySmall.lineHeight.toDp() } + 12.dp)
-    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { rowHeight.toPx() }
-    var dragging by remember { mutableIntStateOf(-1) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    val totalMs = player.queueIds.sumOf { vm.cancion(it)?.durationMs ?: 0L }
+    val recorrido = remember(player) { player.recorrido }
+    val totalMs = remember(player.queueIds) { player.queueIds.sumOf { vm.cancion(it)?.durationMs ?: 0L } }
+    // Cada fila es una clave propia, porque la misma canción puede estar varias veces, y su puesto en la cola del reproductor.
+    var filas by remember(player.queueIds, recorrido) { val r = org.arviko.music.data.Repeticiones(); mutableStateOf(recorrido.map { claveDe(r.siguiente(player.queueIds[it])) to it }) }
+    var guardando by remember { mutableStateOf(false) }
+    var movida by remember { mutableStateOf<Int?>(null) }
+    val lista = androidx.compose.foundation.lazy.rememberLazyListState((player.puesto - 2).coerceAtLeast(0))
+    val arrastre = rememberArrastre(
+        lista, esMovible = { k -> filas.any { it.first == k } },
+        alPasar = { que, destino, despues ->
+            val a = filas.firstOrNull { it.first == que }; val b = filas.firstOrNull { it.first == destino }
+            if (a != null && b != null) { movida = a.second; filas = filas.moverJuntoA(a, b, despues) }
+        },
+        alSoltar = {
+            val de = recorrido.indexOf(movida); val a = filas.indexOfFirst { it.second == movida }
+            movida = null
+            if (de >= 0 && a >= 0 && de != a) vm.player.moveInQueue(de, a)
+        },
+    )
     CabeceraQueSeVa({
         BackHeader("Cola", onBack)
         if (player.queueIds.isEmpty()) Text("La cola está vacía. Toca una canción para llenarla, o mantén una pulsada y elige «Añadir al final de la cola».", color = TextSoft, modifier = Modifier.padding(24.dp))
-        else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${player.currentIndex + 1}/${player.queueIds.size} • ${formatTotal(totalMs)}", color = TextSoft, modifier = Modifier.weight(1f))
-            SecondaryButton("Limpiar") { vm.player.clearQueue() }
+        else Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${player.puesto + 1}/${player.queueIds.size} • ${formatTotal(totalMs)}" + if (player.shuffle) " • Mezcla activada" else "", color = TextSoft)
+            FilaDeBotones(listOf("Guardar como lista", "Limpiar"), hueco = 8.dp, marco = 32.dp) { m ->
+                SecondaryButton("Guardar como lista", modifier = m) { guardando = true }
+                SecondaryButton("Limpiar", modifier = m) { vm.limpiarCola() }
+            }
         }
     }) {
-        val lista = androidx.compose.foundation.lazy.rememberLazyListState((player.currentIndex - 2).coerceAtLeast(0))
         LazyColumn(state = lista, contentPadding = PaddingValues(bottom = finDeLista())) {
-            items(player.queueIds.size, key = { "$it-${player.queueIds.getOrNull(it)}" }) { i ->
-                val song = vm.cancion(player.queueIds[i]) ?: return@items
-                val active = dragging == i
+            items(filas.size, key = { filas[it].first }) { n ->
+                val (clave, i) = filas[n]
+                val song = vm.cancion(player.queueIds.getOrNull(i)) ?: return@items
+                val sonando = i == player.currentIndex
                 Row(
-                    Modifier.fillMaxWidth().height(rowHeight).padding(horizontal = 8.dp, vertical = 1.5.dp)
-                        .graphicsLayer { translationY = if (active) dragY else 0f }
+                    filaMovible(arrastre, clave).fillMaxWidth().height(rowHeight).padding(horizontal = 8.dp, vertical = 1.5.dp)
                         .clip(FormaFila)
-                        .background(if (active) CardTop else if (i == player.currentIndex) AzulHondo else Card)
+                        .background(if (arrastre.clave == clave) CardTop else if (sonando) AzulHondo else Card)
                         .clickable { vm.player.skipTo(i) }.padding(start = 6.dp, end = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CoverArt(song, 42.dp, RoundedCornerShape(9.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (i == player.currentIndex) ArvikoBlueSoft else TextMain, style = MaterialTheme.typography.titleSmall)
+                        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (sonando) ArvikoBlueSoft else TextMain, style = MaterialTheme.typography.titleSmall)
                         Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextSoft, style = MaterialTheme.typography.bodySmall)
                     }
-                    IconButton({ vm.player.removeAt(i) }) { Icon(Ico.Close, "Quitar de la cola", tint = TenueIcono, modifier = Modifier.size(17.dp)) }
-                    Icon(
-                        Ico.List, "Arrastrar para mover", tint = TenueIcono,
-                        modifier = Modifier.size(44.dp).pointerInput(i) {
-                            detectDragGestures(
-                                onDragStart = { dragging = i; dragY = 0f },
-                                onDragEnd = {
-                                    val to = (i + (dragY / rowPx).roundToInt()).coerceIn(0, (player.queueIds.size - 1).coerceAtLeast(0))
-                                    if (to != i) vm.player.moveInQueue(i, to)
-                                    dragging = -1; dragY = 0f
-                                },
-                                onDragCancel = { dragging = -1; dragY = 0f },
-                                onDrag = { change, amount -> change.consume(); dragY += amount.y },
-                            )
-                        }.padding(12.dp),
-                    )
+                    IconButton({ vm.quitarDeLaCola(i) }) { Icon(Ico.Close, "Quitar de la cola", tint = TenueIcono, modifier = Modifier.size(17.dp)) }
+                    Icon(Ico.List, "Arrastrar para mover", tint = TenueIcono, modifier = Modifier.size(44.dp).arrastrar(arrastre, clave).padding(12.dp))
                 }
             }
         }
+    }
+    if (guardando) NameDialog("Guardar como lista", "", { guardando = false }) { nombre ->
+        // Las de Telegram sin guardar y las que abrió otra app no siguen en el teléfono después: una lista no puede tenerlas.
+        val canciones = recorrido.mapNotNull { vm.cancion(player.queueIds[it]) }.filter { !it.sinGuardar }
+        guardando = false
+        if (canciones.isNotEmpty()) vm.createPlaylist(nombre, canciones)
+        android.widget.Toast.makeText(context, if (canciones.isEmpty()) "En la cola no hay canciones guardadas en el teléfono" else "Guardada en Listas", android.widget.Toast.LENGTH_SHORT).show()
     }
 }

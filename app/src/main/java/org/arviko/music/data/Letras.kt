@@ -36,6 +36,18 @@ object Letras {
 
     fun indiceActual(lineas: List<Linea>, posMs: Long): Int = lineas.indexOfLast { it.ms <= posMs }
 
+    /** Si en este momento alguien canta. La letra solo dice cuándo empieza cada línea: si la siguiente tarda mucho, se calcula cuánto dura por lo larga que es. */
+    fun seCanta(lineas: List<Linea>, posMs: Long): Boolean {
+        val i = indiceActual(lineas, posMs)
+        val texto = lineas.getOrNull(i)?.texto?.trim() ?: return false
+        if (texto.none(Char::isLetterOrDigit) || SIN_VOZ.matches(texto)) return false
+        val dura = (1_500L + texto.length * 110L).coerceIn(3_000L, 9_000L)
+        val sigue = lineas.getOrNull(i + 1)?.ms ?: return posMs - lineas[i].ms < dura
+        return sigue - lineas[i].ms < dura + 3_000L || posMs - lineas[i].ms < dura
+    }
+
+    private val SIN_VOZ = Regex("""[\[(*♪ ]*(instrumental|m[uú]sica|music|solo|intro|outro|interludio|interlude|break)\b[^a-zñ]*""", RegexOption.IGNORE_CASE)
+
     private fun interpretar(json: JSONObject): Letra? {
         val synced = json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
         if (synced != null) return Letra(parsear(synced), true)
@@ -71,6 +83,8 @@ object Letras {
 
     /** Búsqueda automática: sin red si ya está guardada o ya se vio que no existe; nunca da errores. */
     suspend fun alPonerCancion(context: Context, song: Song, permitirRed: Boolean): Letra? = withContext(Dispatchers.IO) {
+        // Una nota de voz se llama con fecha o con nombres de personas: eso no sale a internet si nadie lo pidió.
+        if (Abiertas.es(song.id) && claveDeArtista(song.artist) == "artista desconocido") return@withContext sueltas.get(song.id) as? Letra
         if (song.sinGuardar) return@withContext (if (permitirRed) deTelegram(song) else sueltas.get(song.id)) as? Letra
         val dir = File(context.filesDir, "letras").apply { mkdirs() }
         val cache = File(dir, "${song.id}.json")

@@ -61,6 +61,8 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 contarEscucha(reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+                // Repetir la lista es lo normal en la app, pero una nota de voz suelta sonaría sin parar.
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && player.repeatMode == Player.REPEAT_MODE_ALL && mediaItem?.mediaId?.toLongOrNull()?.let(org.arviko.music.data.Abiertas::es) == true) player.pause()
                 // Con la pantalla apagada Android duerme también el Wi-Fi.
                 player.setWakeMode(if (mediaItem?.sinGuardar == true) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             }
@@ -97,7 +99,7 @@ class PlaybackService : MediaSessionService() {
         val open = android.app.PendingIntent.getActivity(
             this, 0, Intent(this, org.arviko.music.MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val engine = SoundEngine(this, player, eq).also { sound = it }
+        val engine = SoundEngine(this, player, eq, ::crearDespedida).also { sound = it }
         engine.addListener(object : Player.Listener {
             override fun onEvents(p: Player, events: Player.Events) {
                 if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
@@ -112,12 +114,24 @@ class PlaybackService : MediaSessionService() {
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(auriculares, aviso)
     }
 
+    // Sin foco de audio propio: el reproductor de siempre ya lo tiene, y pedirlo otra vez lo pararía a él.
+    private fun crearDespedida(eq: EqProcessor) = ExoPlayer.Builder(this, Renderers(this, eq))
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
+        .build()
+
     companion object {
         private var vivo: PlaybackService? = null
 
         fun suenaSinGuardar() = vivo?.session?.player?.currentMediaItem?.mediaId?.startsWith("-") == true
 
         fun repetir(modo: Int) { vivo?.session?.player?.repeatMode = modo }
+
+        /** Recorrido que debe quedar en cuanto la cola sea [ids]; los cambios de la cola llegan al reproductor un poco después de pedirlos. */
+        fun pedirRecorrido(ids: List<String>, orden: List<Int>?) {
+            val s = vivo ?: return
+            s.ordenGuardado = orden?.let { ids to it }
+            s.sound?.reproductor?.let(s::ponerOrdenGuardado)
+        }
 
         fun reanudar(salto: Int = 0, siNoHay: () -> Unit) {
             val s = vivo ?: return siNoHay()
@@ -186,9 +200,10 @@ class PlaybackService : MediaSessionService() {
 
     private fun ponerOrdenGuardado(p: Player) {
         val (ids, orden) = ordenGuardado ?: return
-        if (p !is ExoPlayer || p.mediaItemCount == 0) return
+        if (p !is ExoPlayer || p.mediaItemCount != ids.size || orden.size != ids.size) return
+        if (ids.indices.any { p.getMediaItemAt(it).mediaId != ids[it] }) return
         ordenGuardado = null
-        if (List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId } == ids) p.setShuffleOrder(DefaultShuffleOrder(orden.toIntArray(), SystemClock.elapsedRealtime()))
+        p.setShuffleOrder(DefaultShuffleOrder(orden.toIntArray(), SystemClock.elapsedRealtime()))
     }
 
     private fun recorrido(p: Player): List<Int>? {
@@ -373,4 +388,5 @@ private class Renderers(context: android.content.Context, private val eq: EqProc
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessors(arrayOf(eq))
             .build()
+            .let { if (eq.marcaPulso) SalidaConPulso(it) else it }
 }

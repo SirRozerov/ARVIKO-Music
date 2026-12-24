@@ -2,6 +2,7 @@ package org.arviko.music.ui
 
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -77,7 +78,6 @@ fun Modifier.comoFuenteDeCristal(fuente: FuenteCristal): Modifier = this
 @Composable
 fun cristalActivo(): Boolean = Settings.cristal.collectAsState().value
 
-private val TINTE = Color(0xFF0B1220)
 private const val RADIO_DP = 24
 
 /** Con el modo cristal apagado pinta [liso]. En Android 11 o menos, o con «Teléfono lento», el vidrio va casi opaco: sin desenfoque lo de detrás estorbaría al leer. */
@@ -88,20 +88,22 @@ fun Modifier.cristalO(liso: Color, forma: Shape): Modifier {
     val desenfocar = fuente != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !sinAnimaciones()
     val capa = rememberGraphicsLayer()
     var origen by remember { mutableStateOf(Offset.Zero) }
+    val p = LocalPaleta.current
+    val borde = if (p.clara) p.borde else Color.White
     return onGloballyPositioned { origen = it.positionInWindow() }.drawBehind {
         val contorno = forma.createOutline(size, layoutDirection, this)
         if (desenfocar && fuente != null) {
             val radio = RADIO_DP.dp.toPx()
             capa.renderEffect = BlurEffect(radio, radio, TileMode.Clamp)
             capa.record(this, layoutDirection, size.toIntSize()) {
-                drawRect(Color.Black)
+                drawRect(p.fondo)
                 translate(fuente.origen.x - origen.x, fuente.origen.y - origen.y) { drawLayer(fuente.capa) }
             }
             clipPath(Path().apply { addOutline(contorno) }) { drawLayer(capa) }
         }
-        drawOutline(contorno, TINTE.copy(alpha = if (desenfocar) 0.60f else 0.97f))
+        drawOutline(contorno, p.cristal.copy(alpha = if (!desenfocar) 0.97f else if (p.clara) 0.74f else 0.60f))
         drawOutline(contorno, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.55f to Color.Transparent))
-        drawOutline(contorno, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), ArvikoBlueLight.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))), style = Stroke(1.dp.toPx()))
+        drawOutline(contorno, Brush.linearGradient(listOf(borde.copy(alpha = if (p.clara) 0.8f else 0.30f), p.acentoClaro.copy(alpha = 0.18f), borde.copy(alpha = if (p.clara) 0.6f else 0.10f))), style = Stroke(1.dp.toPx()))
     }
 }
 
@@ -109,9 +111,10 @@ fun Modifier.cristalO(liso: Color, forma: Shape): Modifier {
 @Composable
 fun Modifier.azulO(forma: Shape): Modifier {
     val vidrio = cristalActivo()
+    val azul = ArvikoBlue
     return drawBehind {
         val contorno = forma.createOutline(size, layoutDirection, this)
-        drawOutline(contorno, if (vidrio) ArvikoBlue.copy(alpha = 0.9f) else ArvikoBlue)
+        drawOutline(contorno, if (vidrio) azul.copy(alpha = 0.9f) else azul)
         if (!vidrio) return@drawBehind
         drawOutline(contorno, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.28f), 0.55f to Color.Transparent))
         drawOutline(contorno, Color.White.copy(alpha = 0.35f), style = Stroke(1.dp.toPx()))
@@ -134,7 +137,7 @@ private fun ventanasDesenfocan(): Boolean {
 
 /** Fondo de hojas y avisos en modo cristal. Sin desenfoque va casi opaco, para que el texto de detrás no se mezcle con el de delante. */
 @Composable
-private fun tinteDeVentana(): Color = TINTE.copy(alpha = if (ventanasDesenfocan()) 0.80f else 0.97f)
+private fun tinteDeVentana(): Color = LocalPaleta.current.cristal.copy(alpha = if (ventanasDesenfocan()) 0.80f else 0.97f)
 
 /** Hoja que sube desde abajo, abierta entera: a medio abrir, sus opciones quedaban detrás de los botones de Android. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,6 +148,7 @@ fun Hoja(alCerrar: () -> Unit, estado: SheetState = rememberModalBottomSheetStat
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), dragHandle = { Tirador() },
     ) {
         DesenfocarDetras()
+        VolumenEnVentana()
         val ventana = (LocalView.current.parent as? DialogWindowProvider)?.window
         // Android pinta una franja más clara detrás de sus tres botones y la hoja quedaba de dos colores.
         SideEffect { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ventana?.isNavigationBarContrastEnforced = false }
@@ -168,12 +172,17 @@ fun AlertDialog(
 ) {
     val vidrio = cristalActivo()
     androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismissRequest, confirmButton = confirmButton, modifier = modifier,
+        onDismissRequest = onDismissRequest, confirmButton = { Box { VolumenEnVentana(); confirmButton() } }, modifier = modifier,
         dismissButton = dismissButton, icon = icon, title = title,
         text = if (vidrio) ({ DesenfocarDetras(); text?.invoke(); Unit }) else text,
         shape = shape, containerColor = if (vidrio) tinteDeVentana() else containerColor, properties = properties,
     )
 }
+
+/** El menú de Material con el volumen de la app. */
+@Composable
+fun DropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit, containerColor: Color, shape: Shape, content: @Composable ColumnScope.() -> Unit) =
+    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, containerColor = containerColor, shape = shape) { VolumenEnVentana(); content() }
 
 @Composable
 private fun DesenfocarDetras() {

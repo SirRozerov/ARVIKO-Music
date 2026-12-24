@@ -16,10 +16,12 @@ data class Song(
     val coverPath: String? = null,
     val fromTelegram: Boolean = false,
     val modifiedAt: Long = 0,
+    /** Como la da Android: el disco en los millares y el número de pista detrás; 0 si no se sabe. */
+    val pista: Int = 0,
 ) {
-    /** Se está escuchando desde Telegram y no está en el teléfono. */
+    /** No es de la biblioteca: se escucha desde Telegram o la abrió otra app. */
     val sinGuardar: Boolean get() = id < 0
-    val uri: Uri get() = if (sinGuardar) org.arviko.music.telegram.SinGuardar.uri(id) else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+    val uri: Uri get() = if (Abiertas.es(id)) Uri.fromFile(java.io.File(path)) else if (sinGuardar) org.arviko.music.telegram.SinGuardar.uri(id) else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
 }
 
 fun formatDuration(ms: Long): String {

@@ -23,3 +23,13 @@ firma*.properties
 /salidas-prueba/
 /.revision/
 *.apk
+
+# Grabación de referencia: pesa mucho
+docs/referencias/*.mp4
+
+.env
+.env.*
+*.p12
+*.pem
+*.key
+*.kdbx

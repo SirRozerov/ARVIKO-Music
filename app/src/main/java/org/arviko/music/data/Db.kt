@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "playlist")
-data class PlaylistEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val coverPath: String? = null)
+data class PlaylistEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val coverPath: String? = null, val orden: Int = 0)
 
 @Entity(tableName = "telegram_song", primaryKeys = ["chatId", "messageId"], indices = [Index("songId")])
 data class TelegramSong(
@@ -55,15 +55,27 @@ class Repeticiones {
     fun siguiente(songId: Long) = EnLista(songId, veces.merge(songId, 1, Int::plus)!!)
 }
 
+/** Las canciones que ya no están en el teléfono no salen en pantalla ni en [orden]: conservan su sitio. */
+fun reordenar(ids: List<Long>, orden: List<EnLista>): List<Long> {
+    val sitios = Repeticiones().let { r -> ids.map(r::siguiente) }
+    val hay = sitios.toSet()
+    val movidas = orden.filter { it in hay }.distinct()
+    val siguiente = movidas.iterator()
+    val seMueven = movidas.toSet()
+    return sitios.map { if (it in seMueven) siguiente.next().songId else it.songId }
+}
+
 data class TelegramKey(val chatId: Long, val messageId: Long, val songId: Long)
 
 @Dao
 interface MusicDao {
-    @Query("SELECT * FROM playlist ORDER BY id") fun playlists(): Flow<List<PlaylistEntity>>
+    @Query("SELECT * FROM playlist ORDER BY orden, id") fun playlists(): Flow<List<PlaylistEntity>>
     @Query("SELECT * FROM playlist_item ORDER BY playlistId, position") fun items(): Flow<List<PlaylistItem>>
     @Query("SELECT songId FROM playlist_item WHERE playlistId = :id ORDER BY position")
     suspend fun songIds(id: Long): List<Long>
-    @Insert suspend fun insert(p: PlaylistEntity): Long
+    @Insert suspend fun insertarTalCual(p: PlaylistEntity): Long
+    @Query("SELECT COALESCE(MAX(orden) + 1, 0) FROM playlist") suspend fun siguienteOrden(): Int
+    @Query("UPDATE playlist SET orden = :orden WHERE id = :id") suspend fun ponerOrden(id: Long, orden: Int)
     @Query("UPDATE playlist SET name = :name WHERE id = :id") suspend fun rename(id: Long, name: String)
     @Query("DELETE FROM playlist WHERE id = :id") suspend fun deletePlaylist(id: Long)
     @Query("DELETE FROM playlist_item WHERE playlistId = :id") suspend fun clearItems(id: Long)
@@ -102,7 +114,7 @@ interface MusicDao {
     @Query("SELECT * FROM play") fun allPlays(): Flow<List<Play>>
     @Query("DELETE FROM play") suspend fun clearHistory()
 
-    @Query("SELECT * FROM playlist ORDER BY id") suspend fun todasLasListas(): List<PlaylistEntity>
+    @Query("SELECT * FROM playlist ORDER BY orden, id") suspend fun todasLasListas(): List<PlaylistEntity>
     @Query("SELECT * FROM playlist_item ORDER BY playlistId, position") suspend fun todoLoDeLasListas(): List<PlaylistItem>
     @Query("SELECT * FROM favorite") suspend fun todasLasFavoritas(): List<Favorite>
     @Query("SELECT * FROM play ORDER BY id") suspend fun todasLasReproducciones(): List<Play>
@@ -110,11 +122,35 @@ interface MusicDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addSongEdits(l: List<SongEdit>)
     @Insert suspend fun addPlays(l: List<Play>)
 
+    /** Una lista nueva va siempre al final. */
+    @Transaction
+    suspend fun insert(p: PlaylistEntity): Long = insertarTalCual(p.copy(orden = siguienteOrden()))
+
+    @Transaction
+    suspend fun ordenarListas(ids: List<Long>) = ids.forEachIndexed { i, id -> ponerOrden(id, i) }
+
+    @Transaction
+    suspend fun ordenarCanciones(id: Long, orden: List<EnLista>) {
+        val nuevas = reordenar(songIds(id), orden)
+        clearItems(id)
+        insertItems(nuevas.mapIndexed { i, s -> PlaylistItem(id, i, s) })
+    }
+
+    @Transaction
+    suspend fun ponerCanciones(id: Long, songIds: List<Long>) {
+        clearItems(id)
+        insertItems(songIds.mapIndexed { i, s -> PlaylistItem(id, i, s) })
+    }
+
     @Transaction
     suspend fun appendToPlaylist(id: Long, songIds: List<Long>) {
         var pos = nextPosition(id)
         insertItems(songIds.map { PlaylistItem(id, pos++, it) })
     }
+
+    /** Lo que añade la persona va de primero, en el orden en que lo eligió. */
+    @Transaction
+    suspend fun ponerDePrimeras(id: Long, nuevas: List<Long>) = ponerCanciones(id, nuevas + songIds(id))
 
     @Transaction
     suspend fun removeFromPlaylist(id: Long, quitar: Set<EnLista>) {
@@ -125,7 +161,7 @@ interface MusicDao {
     }
 }
 
-@Database(entities = [PlaylistEntity::class, PlaylistItem::class, Favorite::class, Play::class, TelegramSong::class, SongEdit::class], version = 4, exportSchema = false)
+@Database(entities = [PlaylistEntity::class, PlaylistItem::class, Favorite::class, Play::class, TelegramSong::class, SongEdit::class], version = 5, exportSchema = false)
 abstract class MusicDb : RoomDatabase() {
     abstract fun dao(): MusicDao
 
@@ -158,7 +194,14 @@ abstract class MusicDb : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `playlist` ADD COLUMN `orden` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `playlist` SET `orden` = `id`")
+            }
+        }
+
         fun create(context: Context): MusicDb =
-            Room.databaseBuilder(context, MusicDb::class.java, "music.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            Room.databaseBuilder(context, MusicDb::class.java, "music.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
     }
 }

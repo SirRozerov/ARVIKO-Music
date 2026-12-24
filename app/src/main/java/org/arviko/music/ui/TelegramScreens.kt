@@ -57,7 +57,7 @@ import org.arviko.music.TelegramViewModel
 import org.arviko.music.data.formatDuration
 import org.arviko.music.telegram.*
 
-private val Rojo = RojoAviso
+private val Rojo @Composable get() = RojoAviso
 const val ENTRAR_OTRA_VEZ = "Telegram pide que entres otra vez. Tus canciones, tus listas y los canales que elegiste siguen aquí."
 const val AVISO_LEGAL = "Solo ves canales y grupos que ya sigues. ARVIKO no incluye música ni te lleva a ella. Respeta los derechos de autor.\n\nARVIKO Music usa la API de Telegram, pero no es una app de Telegram ni está respaldada por Telegram. En los canales verás los anuncios que pone Telegram; ARVIKO no gana nada con ellos."
 

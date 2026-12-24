@@ -36,7 +36,6 @@ import org.arviko.music.data.Song
 import org.arviko.music.data.SongEdit
 import org.arviko.music.data.guardarFoto
 
-internal val FondoFormulario = Color(0xFF0A0D14)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,7 +117,7 @@ private fun FotoEditable(song: Song, nueva: String?, alTocar: () -> Unit) {
         val b = rememberFileBitmap(nueva, 400)
         if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else CoverFill(song, 400, Modifier.fillMaxSize())
         Text(
-            "Cambiar foto", Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Black.copy(alpha = 0.72f)).padding(vertical = 8.dp), color = Color.White,
+            "Cambiar foto", Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).padding(vertical = 8.dp), color = Color.White,
             fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1, style = MaterialTheme.typography.bodySmall,
         )
     }

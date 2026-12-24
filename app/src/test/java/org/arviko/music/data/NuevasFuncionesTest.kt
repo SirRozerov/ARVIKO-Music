@@ -10,6 +10,13 @@ class NuevasFuncionesTest {
     private fun ms(d: LocalDate, hora: Int = 12) = d.atTime(hora, 0).atZone(zona).toInstant().toEpochMilli()
     private fun song(id: Long, titulo: String, dur: Long = 180_000) = Song(id, titulo, "Artista", "Album", 1, dur)
 
+    @Test fun elAlbumVaEnElOrdenDelDisco() {
+        val a = song(1, "Zeta").copy(pista = 1); val b = song(2, "Alfa").copy(pista = 2); val c = song(3, "Beta").copy(pista = 2001); val d = song(4, "Aaa")
+        org.junit.Assert.assertEquals(listOf(1L, 2L, 3L, 4L), listOf(d, b, c, a).enOrdenDeDisco().map { it.id })
+        val editada = Library.conCambios(listOf(c), listOf(SongEdit(3, "", "", "", "", "", "7", "", "", null)))
+        org.junit.Assert.assertEquals("al editar el número se conserva el disco", 2007, editada[0].pista)
+    }
+
     @Test fun rachaCuentaDiasSeguidosYAguantaHoySinMusica() {
         val hoy = LocalDate.of(2026, 12, 21)
         val plays = listOf(1, 2, 3).map { Play(songId = 1, playedAt = ms(hoy.minusDays(it.toLong()))) }

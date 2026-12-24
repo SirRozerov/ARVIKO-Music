@@ -191,15 +191,19 @@ class CapturasTest {
         poner(app, "telegram\$delegate", lazyOf(tg))
         val tvm = org.arviko.music.TelegramViewModel(app); val cvm = org.arviko.music.CompartirViewModel(app)
         regla.mainClock.autoAdvance = false
+        // FONDO=Claro COLOR=Verde saca las mismas fotos con otros colores.
+        val conFondo = System.getenv("FONDO")?.let(org.arviko.music.data.Fondo::valueOf); val conColor = System.getenv("COLOR")?.let(org.arviko.music.data.ColorPrincipal::valueOf)
+        conFondo?.let(org.arviko.music.data.Settings::setFondo); conColor?.let(org.arviko.music.data.Settings::setColorPrincipal)
+        val prefijo = listOfNotNull("app", conFondo?.name, conColor?.name).joinToString("-")
         regla.setContent { ArvikoTheme { Pantalla { org.arviko.music.MainContent(vm, tvm, cvm) } } }
         fun raices() = regla.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
         fun esperar(ms: Long = 2400) = repeat(8) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(60); regla.mainClock.advanceTimeBy(ms / 8) }
-        fun foto(nombre: String) {
-            esperar()
+        fun foto(nombre: String, quieta: Boolean = true) {
+            if (quieta) esperar()
             val vistas = raices().map { (it.root as androidx.compose.ui.platform.ViewRootForTest).view }
             val b = Bitmap.createBitmap(vistas[0].width, vistas[0].height, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b)
             vistas.forEach { v -> val l = IntArray(2); v.getLocationInWindow(l); c.save(); if (v.height < b.height) c.translate(0f, (b.height - v.height).toFloat()); v.draw(c); c.restore() }
-            File("build/capturas").apply { mkdirs() }.let { d -> File(d, "app-$nombre.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            File("build/capturas").apply { mkdirs() }.let { d -> File(d, "$prefijo-$nombre.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         }
         fun tocar(que: String) {
             fun todos(n: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(n) + n.children.flatMap(::todos)
@@ -210,7 +214,12 @@ class CapturasTest {
         }
         for (t in listOf("Inicio", "Pistas", "Artistas", "Listas", "Descargas")) { tocar(t); foto(t) }
         tocar("Pistas"); tocar("Más opciones"); foto("menu-cancion"); tocar("Editar canción"); foto("editar"); tocar("Cancelar"); esperar()
-        vm.pila.clear(); regla.runOnUiThread { vm.reproductorAbierto = true }; esperar()
+        vm.pila.clear(); regla.runOnUiThread { vm.reproductorAbierto = true }
+        for (i in 1..6) { regla.mainClock.advanceTimeBy(64); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); foto("abre-$i", quieta = false) }
+        esperar()
+        regla.runOnUiThread { vm.reproductorAbierto = false }
+        for (i in 1..5) { regla.mainClock.advanceTimeBy(64); foto("cierra-$i", quieta = false) }
+        esperar(); foto("cerrado"); regla.runOnUiThread { vm.reproductorAbierto = true }; esperar()
         foto("reproductor"); tocar("Letra"); foto("letra"); tocar("Cerrar"); tocar("Compartir canción"); foto("compartir")
         regla.runOnUiThread { vm.reproductorAbierto = false }; esperar()
         org.arviko.music.data.Settings.setColoresPortada(false); regla.runOnUiThread { vm.reproductorAbierto = true }; foto("reproductor-negro"); org.arviko.music.data.Settings.setColoresPortada(true)
@@ -288,7 +297,7 @@ class CapturasTest {
         }
         val id = kotlinx.coroutines.runBlocking { app.library.dao.insert(org.arviko.music.data.PlaylistEntity(name = "Canal", coverPath = foto.path)) }
         val vm = org.arviko.music.MusicViewModel(app)
-        regla.setContent { ArvikoTheme { Pantalla { DetailScreen(Dest.Playlist(id), vm) {} } } }
+        regla.setContent { ArvikoTheme { Pantalla { DetailScreen(Dest.Playlist(id), vm, {}) {} } } }
         fun verdes(): Int {
             val b = regla.onRoot().captureToImage().asAndroidBitmap()
             var n = 0
