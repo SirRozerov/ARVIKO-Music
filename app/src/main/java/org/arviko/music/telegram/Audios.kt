@@ -21,6 +21,7 @@ data class AudioTg(
     val portadaArchivoId: Int?,
     val portadaRuta: String?,
     val fechaUnix: Int,
+    val esDeCanal: Boolean = false,
 )
 
 /** [siguienteDesde] es el id del mensaje desde el que pedir la página siguiente; null si ya no hay más historial. */
@@ -47,6 +48,7 @@ fun audioDe(m: TdApi.Message): AudioTg? {
         portadaArchivoId = portada?.id,
         portadaRuta = portada?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotEmpty() }?.path,
         fechaUnix = m.date,
+        esDeCanal = m.isChannelPost,
     )
 }
 

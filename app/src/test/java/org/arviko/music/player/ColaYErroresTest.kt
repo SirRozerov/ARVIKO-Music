@@ -87,6 +87,26 @@ class ColaYErroresTest {
         assertTrue(kotlinx.coroutines.runBlocking { dao.allPlays().first() }.drop(contadas).none { it.songId < 0 })
     }
 
+    @Test fun abrirLaUltimaColaNoLaHaceSonar() {
+        arrancar(); poner(listOf(buena(1), buena(2)), 1)
+        hasta("suena") { p.isPlaying }
+        p.seekTo(12_000); avanzar(200)
+        parar()
+        val lib = (app as App).library
+        @Suppress("UNCHECKED_CAST") val canciones = Library::class.java.getDeclaredField("_songs").apply { isAccessible = true }.get(lib) as MutableStateFlow<List<Song>>
+        canciones.value = (1L..2).map { Song(it, "Canción $it", "", "", 0, 30_000, 0, File(app.cacheDir, "$it.wav").path) }
+        arrancar()
+        // Así queda el reproductor si se vacía la cola mientras suena.
+        p.play()
+        PlaybackService.preparar { throw AssertionError("había cola guardada") }
+        hasta("vuelve la cola") { p.mediaItemCount == 2 }
+        assertFalse(p.playWhenReady)
+        assertEquals("2", p.currentMediaItem?.mediaId)
+        assertTrue("por donde iba: ${p.currentPosition}", p.currentPosition >= 12_000)
+        PlaybackService.reanudar { throw AssertionError("había cola") }
+        assertTrue(p.playWhenReady)
+    }
+
     @Test fun deFabricaRepiteTodaLaListaYSiempreSeRecuerdaLoElegido() {
         arrancar()
         assertEquals(Player.REPEAT_MODE_ALL, p.repeatMode)

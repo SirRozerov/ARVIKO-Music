@@ -56,13 +56,14 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             // Sin esto, en muchos teléfonos baratos la CPU se duerme con la pantalla apagada y la música da saltos.
             .setWakeMode(C.WAKE_MODE_LOCAL)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory { DefaultDataSource(this, FuenteTelegram { (application as App).telegram.escuchas.also { escuchas = it } }) }))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory { DefaultDataSource(this, FuenteTelegram { (application as App).telegram.escuchas.also { escuchas = it } }) }, org.arviko.music.telegram.lectoresDeAudio()))
             .build()
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 contarEscucha(reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
                 // Repetir la lista es lo normal en la app, pero una nota de voz suelta sonaría sin parar.
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && player.repeatMode == Player.REPEAT_MODE_ALL && mediaItem?.mediaId?.toLongOrNull()?.let(org.arviko.music.data.Abiertas::es) == true) player.pause()
+                mediaItem?.mediaId?.toLongOrNull()?.let(org.arviko.music.telegram.SinGuardar::audio)?.let { (application as App).telegram.seVieron(listOf(it)) }
                 // Con la pantalla apagada Android duerme también el Wi-Fi.
                 player.setWakeMode(if (mediaItem?.sinGuardar == true) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             }
@@ -131,6 +132,15 @@ class PlaybackService : MediaSessionService() {
             val s = vivo ?: return
             s.ordenGuardado = orden?.let { ids to it }
             s.sound?.reproductor?.let(s::ponerOrdenGuardado)
+        }
+
+        /** Trae la última cola en pausa, para verla sin que empiece a sonar. */
+        fun preparar(siNoHay: () -> Unit) {
+            val s = vivo ?: return siNoHay()
+            val p = s.session?.player ?: return siNoHay()
+            // Al vaciar la cola mientras sonaba, el reproductor sigue queriendo sonar en cuanto reciba canciones.
+            if (p.mediaItemCount == 0) p.pause()
+            s.conCola(p, siNoHay) { }
         }
 
         fun reanudar(salto: Int = 0, siNoHay: () -> Unit) {
@@ -254,6 +264,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val retomar = object : MediaSession.Callback {
+        // Tras apagar y encender la pantalla con un video en pausa, Android le da el botón de los audífonos a la música.
+        // Los botones del aviso de la música también pasan por aquí, pero traen datos: esos sí son para ella.
+        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
+            (intent.data == null && !session.player.isPlaying && org.arviko.music.video.botonParaElVideo(intent)) || super.onMediaButtonEvent(session, controllerInfo, intent)
+
         // El servicio está abierto a otras apps para los botones de audífonos, relojes y carros; poner canciones, solo esta app.
         override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
             if (controller.uid == android.os.Process.myUid()) super.onAddMediaItems(mediaSession, controller, mediaItems)
@@ -330,7 +345,7 @@ class PlaybackService : MediaSessionService() {
             if (SystemClock.elapsedRealtime() - creadoEn < 1500) return
             if (nuevos.any { it.isSink }) org.arviko.music.data.Volumen.quitarExtra()
             val p = session?.player ?: return
-            if (!debeArrancar(Settings.autoAuriculares.value, p.mediaItemCount > 0, p.isPlaying, nuevos.map { it.type }, Build.VERSION.SDK_INT)) return
+            if (org.arviko.music.video.videoALaVista || !debeArrancar(Settings.autoAuriculares.value, p.mediaItemCount > 0, p.isPlaying, nuevos.map { it.type }, Build.VERSION.SDK_INT)) return
             // El Bluetooth tarda un momento en llevarse el sonido; si se toca antes, sale por el altavoz.
             aviso.postDelayed({ if (!p.isPlaying) Util.handlePlayButtonAction(p) }, 900)
         }

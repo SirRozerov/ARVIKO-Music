@@ -60,7 +60,10 @@ object Scanner {
         ) + listOfNotNull(folderColumn, MediaStore.Audio.Media.TRACK, MediaStore.Audio.Media.DATE_MODIFIED, MediaStore.Audio.Media.DISPLAY_NAME)
         val minMs = if (!todo && Settings.hideShort.value) Settings.minSeconds.value * 1000L else 0L
         val excluded = Settings.excluded.value
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
+        // Lo que la persona sacó de un reel lo quiere ver aunque dure segundos.
+        val deVideos = if (minMs > 0) DeVideos(context).ids else emptySet()
+        val sinTope = if (deVideos.isEmpty()) "" else " OR ${MediaStore.Audio.Media._ID} IN (${deVideos.joinToString(",")})"
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND (${MediaStore.Audio.Media.DURATION} >= ?$sinTope)"
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection,
             arrayOf(minMs.toString()), "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",

@@ -22,18 +22,23 @@ class RedWifi(context: Context) {
 
     fun hayRed(): Boolean {
         val red = cm.activeNetwork ?: return false
-        return cm.getNetworkCapabilities(red)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        return cm.getNetworkCapabilities(red)?.let(::conInternet) ?: false
     }
 
-    fun cambios(): Flow<Boolean> = callbackFlow {
+    fun cambios(): Flow<Boolean> = seguir(::hayWifi, ::libre)
+    fun cambiosDeRed(): Flow<Boolean> = seguir(::hayRed, ::conInternet)
+
+    private fun seguir(ahora: () -> Boolean, deRed: (NetworkCapabilities) -> Boolean): Flow<Boolean> = callbackFlow {
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { trySend(libre(caps)) }
-            override fun onLost(network: Network) { trySend(hayWifi()) }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { trySend(deRed(caps)) }
+            override fun onLost(network: Network) { trySend(ahora()) }
         }
-        trySend(hayWifi())
+        trySend(ahora())
         cm.registerDefaultNetworkCallback(cb)
         awaitClose { cm.unregisterNetworkCallback(cb) }
     }.distinctUntilChanged()
+
+    private fun conInternet(c: NetworkCapabilities) = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 
     private fun libre(c: NetworkCapabilities) = esRedLibre(
         wifi = c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),

@@ -107,7 +107,7 @@ class EscuchaTest {
     }
 
     private fun reproductor(uri: android.net.Uri, archivos: ArchivosDeEscucha) = androidx.media3.exoplayer.ExoPlayer.Builder(org.robolectric.RuntimeEnvironment.getApplication())
-        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DataSource.Factory { FuenteTelegram { archivos } })).build()
+        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DataSource.Factory { FuenteTelegram { archivos } }, lectoresDeAudio())).build()
         .apply { setMediaItem(androidx.media3.common.MediaItem.fromUri(uri)); prepare(); play() }
 
     private fun hasta(que: String, p: androidx.media3.common.Player, condicion: () -> Boolean) {
@@ -118,12 +118,52 @@ class EscuchaTest {
         }
     }
 
-    @Test fun elReproductorDeVerdadLaTocaLaAdelantaYSigueTrasUnCorte() {
-        // 187 segundos de WAV dentro de los mismos bytes que reparte el Telegram de mentira.
+    /** 187 segundos de WAV dentro de los mismos bytes que reparte el Telegram de mentira. */
+    private fun ponerWav() {
         java.nio.ByteBuffer.wrap(datos).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()); putInt(datos.size - 8); put("WAVEfmt ".toByteArray()); putInt(16); putShort(1); putShort(1)
             putInt(8000); putInt(16000); putShort(2); putShort(16); put("data".toByteArray()); putInt(datos.size - 44)
         }
+    }
+
+    /** MP3 de 320 kbps cuya cabecera dice cuánto dura pero no trae la tabla de saltos. */
+    private fun ponerMp3SinTabla() {
+        val cuadro = 1044
+        for (i in 0 until datos.size / cuadro) byteArrayOf(-1, -5, -32, 0).copyInto(datos, i * cuadro)
+        datos.fill(0, 4, cuadro)
+        java.nio.ByteBuffer.wrap(datos).apply { position(36); put("Xing".toByteArray()); putInt(3); putInt(datos.size / cuadro); putInt(datos.size) }
+    }
+
+    @Test fun saltaAdelanteYAtrasAunqueEsaParteNoHayaBajado() {
+        ponerWav()
+        val p = reproductor(SinGuardar.uri(SinGuardar.poner(audio).id), archivos)
+        try {
+            p.pause()
+            hasta("se sabe cuánto dura", p) { p.duration > 0 }
+            assertFalse("el final ya había bajado", tg.llego[(170_000L * 16 / PASO).toInt()])
+            p.play()
+            for (ms in listOf(170_000L, 100_000L, 15_000L, 120_000L, 60_000L, 2_000L)) {
+                p.seekTo(ms)
+                hasta("suena desde $ms", p) { p.isPlaying && p.currentPosition > ms }
+                assertTrue("saltó a otro sitio: ${p.currentPosition} en vez de $ms", p.currentPosition >= ms)
+            }
+        } finally { p.release() }
+    }
+
+    @Test fun unMp3SinTablaDeSaltosTambienSeAdelanta() {
+        ponerMp3SinTabla()
+        val p = reproductor(SinGuardar.uri(SinGuardar.poner(audio).id), archivos)
+        try {
+            hasta("se sabe cuánto dura", p) { p.duration > 0 }
+            assertTrue(p.isCurrentMediaItemSeekable)
+            p.seekTo(40_000)
+            repeat(50) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(3) }
+            assertTrue("volvió al principio: ${p.currentPosition}", p.currentPosition >= 40_000)
+        } finally { p.release() }
+    }
+
+    @Test fun elReproductorDeVerdadLaTocaLaAdelantaYSigueTrasUnCorte() {
+        ponerWav()
         val p = reproductor(SinGuardar.uri(SinGuardar.poner(audio).id), archivos)
         try {
             hasta("suena", p) { p.isPlaying && p.currentPosition > 500 }

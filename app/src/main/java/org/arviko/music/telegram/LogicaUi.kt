@@ -88,6 +88,11 @@ fun errorParaMostrar(e: Throwable): ErrorUi {
         "CODE_INVALID" in m || "CODE_EMPTY" in m -> ErrorUi("El código no es correcto.")
         "PASSWORD_HASH_INVALID" in m || "PASSWORD_INVALID" in m -> ErrorUi("La clave no es correcta.")
         t?.codigo == 429 -> ErrorUi("Demasiados intentos. Espera un rato y prueba otra vez.")
+        "CHAT NOT FOUND" in m || "CHANNEL_PRIVATE" in m || "CHANNEL_INVALID" in m || "CAN'T ACCESS" in m || "HAVE NO ACCESS" in m ->
+            ErrorUi("Este chat ya no sale en tu Telegram. Puede que hayas salido de él o que lo hayan borrado.")
+        t?.codigo == 401 -> ErrorUi("Tu sesión de Telegram se cerró. Entra otra vez a tu cuenta.")
+        t != null && t.codigo >= 500 -> ErrorUi("Telegram está fallando ahora mismo. Prueba otra vez en un rato.")
+        t != null && t.codigo != 0 -> ErrorUi("Telegram no lo permitió: «${e.message.orEmpty().take(80)}» (${t.codigo}).")
         else -> ErrorUi("No se pudo. Revisa tu internet y prueba otra vez.")
     }
 }

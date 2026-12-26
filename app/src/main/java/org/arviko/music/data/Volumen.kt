@@ -17,6 +17,15 @@ object Volumen {
     private val _aviso = MutableStateFlow(0)
     val aviso: StateFlow<Int> = _aviso
 
+    // Un video en un teléfono sin amplificador debe parar en 100: enseñar 200 sin que suene a 200 sería mentir.
+    @Volatile var puedeAmplificar = true
+
+    fun noSePuedeAmplificar() {
+        puedeAmplificar = false
+        _extra.value = 100
+        _nivel.value = minOf(_nivel.value, 100)
+    }
+
     private val _pideAviso = MutableStateFlow(false)
     val pideAviso: StateFlow<Boolean> = _pideAviso
 
@@ -89,6 +98,9 @@ object Volumen {
     /** Al enchufar o quitar audífonos la ganancia extra siempre se apaga, aunque la salida nueva también esté al máximo. */
     fun quitarExtra() { _extra.value = 100 }
 
+    /** Al salir de un video la música no hereda la ganancia que se le puso a él. */
+    fun bajarExtraHasta(tope: Int) { _extra.value = minOf(_extra.value, tope) }
+
     /** Con el botón mantenido no se pasa de 100 ni de un tramo extra al otro: hay que soltar y volver a pulsar. */
     fun esperaASoltar(nivel: Int, sube: Boolean, mantenido: Boolean): Boolean = mantenido && sube && nivel >= 100
 
@@ -116,8 +128,8 @@ object Volumen {
         val am = context.getSystemService(AudioManager::class.java)
         val maximo = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val aceptado = Settings.volumenAvisoAceptado.value
-        val nivel = pedido.coerceIn(0, if (aceptado) MAXIMO_EXTRA else 100)
-        if (pedido > 100 && !aceptado) _pideAviso.value = true
+        val nivel = pedido.coerceIn(0, if (aceptado && puedeAmplificar) MAXIMO_EXTRA else 100)
+        if (pedido > 100 && !aceptado && puedeAmplificar) _pideAviso.value = true
         val pedidoAlTelefono = enTelefono ?: volumenDeTelefono(nivel, maximo)
         runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, pedidoAlTelefono, 0) }
         // Con audífonos algunos teléfonos no dejan pasar de un volumen seguro sin que la persona lo confirme en la barra de Android.

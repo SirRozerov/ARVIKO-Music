@@ -91,6 +91,10 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
     private val _fichas = MutableStateFlow<List<FichaChat>>(emptyList())
     val fichas: StateFlow<List<FichaChat>> = _fichas
     private val alDia = HashSet<Long>()
+    /** Sin cuenta no se arranca TDLib solo para decirlo. */
+    fun conexion(): kotlinx.coroutines.flow.Flow<org.arviko.music.telegram.Conexion?> =
+        if (hayCuenta) tg.conexion
+        else kotlinx.coroutines.flow.flowOf(org.arviko.music.telegram.Conexion.SesionCerrada.takeIf { org.arviko.music.telegram.pideEntrarOtraVez(getApplication()) })
     val hayCuenta: Boolean get() = hayCuentaDeTelegram(getApplication())
     private val _enCurso = MutableStateFlow<Map<ClaveAudio, AudioTg>>(emptyMap())
     val enCurso: StateFlow<Map<ClaveAudio, AudioTg>> = _enCurso
@@ -174,7 +178,7 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
                 tg.elegirParaRevisar(chat.id, activar)
                 elegidosParaRevisar.value = tg.elegidosParaRevisar()
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                aviso.value = "No se pudo cambiar. Revisa tu internet."
+                aviso.value = errorParaMostrar(e).texto
             }
         }
     }
@@ -185,7 +189,10 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
         elegidas.value = emptySet()
         cargarMasAudios()
         anuncio.value = null
-        viewModelScope.launch { val a = tg.anuncioDe(chatId); if (_audios.value.chatId == chatId) anuncio.value = a }
+        viewModelScope.launch {
+            val a = try { esperarSesion(); tg.anuncioDe(chatId) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (_audios.value.chatId == chatId) anuncio.value = a
+        }
     }
 
     val reproductor get() = getApplication<App>().player.state
@@ -206,6 +213,8 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun seVieron(lista: List<AudioTg>) = tg.seVieron(lista)
+
     val anuncio = MutableStateFlow<org.arviko.music.telegram.AnuncioTg?>(null)
     private val anunciosVistos = HashSet<Pair<Long, Long>>()
 
@@ -214,12 +223,19 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun anuncioAbierto(a: org.arviko.music.telegram.AnuncioTg) { viewModelScope.launch { runCatching { tg.anuncioAbierto(a) } } }
 
+    // Al tocar un canal nada más abrir la app, TDLib aún no terminó de entrar y rechaza cualquier pedido.
+    private suspend fun esperarSesion() {
+        val estado = withTimeoutOrNull(20_000) { tg.sesion.first { it != EstadoSesion.Iniciando } } ?: throw java.io.IOException("Telegram no arrancó")
+        if (estado != EstadoSesion.Lista) throw org.arviko.music.telegram.ErrorTelegram(401, "Sesión cerrada")
+    }
+
     fun cargarMasAudios() {
         val actual = _audios.value
         if (actual.cargando || actual.terminado) return
         _audios.value = actual.copy(cargando = true, error = null)
         viewModelScope.launch {
             try {
+                esperarSesion()
                 val pagina = tg.audiosDe(actual.chatId, actual.siguienteDesde ?: 0L)
                 _audios.update { a ->
                     if (a.chatId != actual.chatId) a

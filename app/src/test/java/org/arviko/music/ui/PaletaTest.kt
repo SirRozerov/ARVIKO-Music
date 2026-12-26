@@ -1,6 +1,7 @@
 package org.arviko.music.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import org.arviko.music.data.ColorPrincipal
 import org.arviko.music.data.Fondo
 import org.junit.Assert.*
@@ -28,7 +29,7 @@ class PaletaTest {
         lee("botón sobre el fondo", p.acento, p.fondo, 2.7f)
     }
 
-    @Test fun todosLosColoresSeLeenEnLosTresFondos() {
+    @Test fun todosLosColoresSeLeenEnLosDosFondos() {
         for (f in Fondo.entries) for (c in ColorPrincipal.entries) revisar(paletaDe(f, c.color), "${f.nombre} con ${c.nombre}")
     }
 
@@ -39,6 +40,12 @@ class PaletaTest {
     @Test fun deFabricaEsNegroPuroConAzulArviko() {
         val p = paletaDe(Fondo.Negro, ColorPrincipal.Azul.color)
         assertEquals(Color(0xFF000000), p.fondo); assertEquals(Color(0xFF0A6CFF), p.acento)
+    }
+
+    @Test fun laAppNoTieneModoClaro() {
+        for (f in Fondo.entries) for (c in ColorPrincipal.entries.map { it.color } + deFondoDePantalla) paletaDe(f, c).let { p ->
+            for (sitio in listOf(p.fondo, p.card, p.cardHigh, p.cardTop, p.barra, p.campo, p.campoEnDialogo, p.formulario, p.cristal)) assertTrue("${f.nombre}: $sitio es claro", sitio.luminance() < 0.05f)
+        }
     }
 
     @Test fun hayDiezColoresDistintos() = assertEquals(10, ColorPrincipal.entries.map { it.color }.distinct().size)

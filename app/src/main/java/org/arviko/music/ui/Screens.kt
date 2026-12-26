@@ -51,10 +51,14 @@ fun HomeScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(bottom = finDeLista())) {
         item {
             Cabecera("ARVIKO Music", subtitulo = plural(songs.size, "canción", "canciones") + " contigo", mascota = true) { BuscarYAjustes(onOpen) }
-            FilaDeBotones(listOf("Mezclar todo", "Reproducir"), Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp), hueco = 8.dp) { m ->
-                PrimaryButton("Mezclar todo", Ico.Shuffle, m) { if (songs.isNotEmpty()) vm.player.play(songs.shuffled(), 0) }
-                SecondaryButton("Reproducir", Ico.Play, m) { if (songs.isNotEmpty()) vm.player.play(songs, 0) }
-            }
+            TresBotones(
+                listOf(
+                    Boton("Mezclar", Ico.Shuffle, principal = true) { if (songs.isNotEmpty()) vm.player.play(songs.shuffled(), 0) },
+                    Boton("Reproducir", Ico.Play) { if (songs.isNotEmpty()) vm.player.play(songs, 0) },
+                    Boton("Videos", Ico.Video) { onOpen(Dest.Videos) },
+                ),
+                Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp),
+            )
         }
         item {
             TarjetaVersionNueva()

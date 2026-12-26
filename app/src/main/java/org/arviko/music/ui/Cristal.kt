@@ -89,7 +89,6 @@ fun Modifier.cristalO(liso: Color, forma: Shape): Modifier {
     val capa = rememberGraphicsLayer()
     var origen by remember { mutableStateOf(Offset.Zero) }
     val p = LocalPaleta.current
-    val borde = if (p.clara) p.borde else Color.White
     return onGloballyPositioned { origen = it.positionInWindow() }.drawBehind {
         val contorno = forma.createOutline(size, layoutDirection, this)
         if (desenfocar && fuente != null) {
@@ -101,9 +100,9 @@ fun Modifier.cristalO(liso: Color, forma: Shape): Modifier {
             }
             clipPath(Path().apply { addOutline(contorno) }) { drawLayer(capa) }
         }
-        drawOutline(contorno, p.cristal.copy(alpha = if (!desenfocar) 0.97f else if (p.clara) 0.74f else 0.60f))
+        drawOutline(contorno, p.cristal.copy(alpha = if (!desenfocar) 0.97f else 0.60f))
         drawOutline(contorno, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.55f to Color.Transparent))
-        drawOutline(contorno, Brush.linearGradient(listOf(borde.copy(alpha = if (p.clara) 0.8f else 0.30f), p.acentoClaro.copy(alpha = 0.18f), borde.copy(alpha = if (p.clara) 0.6f else 0.10f))), style = Stroke(1.dp.toPx()))
+        drawOutline(contorno, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), p.acentoClaro.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))), style = Stroke(1.dp.toPx()))
     }
 }
 

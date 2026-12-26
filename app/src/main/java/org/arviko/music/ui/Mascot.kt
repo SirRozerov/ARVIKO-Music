@@ -60,6 +60,8 @@ enum class MascotMood(val descripcion: String, val fotogramas: Int, val ms: Long
     Sad("ARVIKO se preocupa: algo salió mal", 6, 380, 3),
     Empty("ARVIKO mira a su alrededor: aquí no hay nada todavía", 8, 320, 2),
     Surprised("ARVIKO se sorprende", 6, 180, 2),
+    Popcorn("ARVIKO come palomitas mientras ve el video", 8, 220, 0),
+    Clapper("ARVIKO cierra la claqueta: ¡acción!", 6, 170, 1),
 }
 
 fun animationsEnabled(context: android.content.Context) =
@@ -70,6 +72,7 @@ private val PICO = Color(0xFF1BFBFD); private val OJO = Color(0xFF01020B); priva
 private val BLANCO = Color(0xFFEBF0FF); private val LADO = Color(0xFF0E46AA); private val LADO2 = Color(0xFF093080)
 private val METAL = Color(0xFFC8D2E6); private val COPA = Color(0xFF1050FF); private val ORO_M = Color(0xFFFFC850)
 private val AZUL_CLARO = Color(0xFF3D8BFF); private val CIAN = Color(0xFF1BFBFD); private val DISCO = Color(0xFF111A33)
+private val ROJO = Color(0xFFFF5A5F); private val MAIZ = Color(0xFFFFE9A8)
 
 @Composable
 fun Mascot(mood: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modifier) {
@@ -121,8 +124,7 @@ fun Mascot(mood: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modifier) {
         if (!primera) salto.snapTo(0.75f)
         salto.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
     }
-    val sobreClaro = LocalPaleta.current.clara
-    val imagen = remember(mood, f, luz, sobreClaro) { fotograma(mood, f, luz, sobreClaro) }
+    val imagen = remember(mood, f, luz) { fotograma(mood, f, luz) }
     Canvas(modifier.size(size).graphicsLayer {
         scaleX = salto.value * (2f - golpe.value)
         scaleY = salto.value * golpe.value
@@ -132,19 +134,17 @@ fun Mascot(mood: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modifier) {
     }
 }
 
-private data class Cuadro(val mood: MascotMood, val f: Int, val luz: Boolean, val sobreClaro: Boolean)
+private data class Cuadro(val mood: MascotMood, val f: Int, val luz: Boolean)
 private val fotogramas = HashMap<Cuadro, ImageBitmap>()
-// En modo claro los audífonos blancos se perdían contra el fondo.
-private val BLANCO_SOBRE_CLARO = Color(0xFF8299C2)
 
-fun fotograma(mood: MascotMood, f: Int, luz: Boolean = false, sobreClaro: Boolean = false): ImageBitmap = synchronized(fotogramas) {
-    fotogramas.getOrPut(Cuadro(mood, f, luz, sobreClaro)) {
+fun fotograma(mood: MascotMood, f: Int, luz: Boolean = false): ImageBitmap = synchronized(fotogramas) {
+    fotogramas.getOrPut(Cuadro(mood, f, luz)) {
         val bmp = ImageBitmap(32, 32)
         val lienzo = androidx.compose.ui.graphics.Canvas(bmp)
         val pincel = Paint()
         for ((k, c) in pixeles(mood, f, luz)) {
             val x = (k shr 32).toInt(); val y = (k and 0xffffffff).toInt()
-            pincel.color = if (sobreClaro && c == BLANCO) BLANCO_SOBRE_CLARO else c
+            pincel.color = c
             lienzo.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 1f, pincel)
         }
         bmp
@@ -233,6 +233,10 @@ internal fun pixeles(e: MascotMood, f: Int, luz: Boolean = false): Map<Long, Col
                 for (o in listOf(ex, ex + 6)) { put(o, ey + 1, OJO); put(o + 1, ey, OJO); put(o + 2, ey + 1, OJO) }
                 rect(ex + 3, ey + 3, 3, 2, OJO); put(ex + 4, ey + 4, MEJ)
             }
+            "come" -> {
+                for (o in listOf(ex, ex + 6)) { put(o, ey + 1, OJO); put(o + 1, ey, OJO); put(o + 2, ey + 1, OJO) }
+                rect(ex + 3, ey + 3, 3, 2, OJO)
+            }
             "canta" -> {
                 rect(ex, ey + 1, 3, 1, OJO); rect(ex + 6, ey + 1, 3, 1, OJO)
                 rect(ex + 3, ey + 3, 3, 3, OJO); put(ex + 4, ey + 5, MEJ)
@@ -287,6 +291,13 @@ internal fun pixeles(e: MascotMood, f: Int, luz: Boolean = false): Map<Long, Col
     fun micro(dx: Int, dy: Int, alto: Int) {
         val x0 = 9 + dx + 9; val y0 = 10 + dy + 7 + alto
         MICROFONO.forEachIndexed { j, fila -> fila.forEachIndexed { i, c -> COLOR_MICRO[c]?.let { put(x0 + i, y0 + j, it) } } }
+    }
+
+    fun cuboDePalomitas(x: Int, y: Int) {
+        for (i in 0..7) for (j in 0..6) if (j < 4 || i in 1..6) put(x + i, y + j, if (i % 4 < 2) ROJO else BLANCO)
+        listOf("   . o  ", " ..o... ", ".o..o..o").forEachIndexed { j, fila ->
+            fila.forEachIndexed { i, c -> if (c != ' ') put(x + i, y - 3 + j, if (c == 'o') ORO_M else MAIZ) }
+        }
     }
 
     when (e) {
@@ -432,6 +443,21 @@ internal fun pixeles(e: MascotMood, f: Int, luz: Boolean = false): Map<Long, Col
                 put(cx, cy, BLANCO); for (k in 1..r) { put(cx - k, cy, PICO); put(cx + k, cy, PICO); put(cx, cy - k, PICO); put(cx, cy + k, PICO) }
             }
         }
+        MascotMood.Popcorn -> {
+            val come = f == 3 || f == 4
+            cuerpo(dx = -2, dy = if (f == 4) -1 else 0, ojos = if (come) "come" else if (f == 6) "cerrados" else "mira_der", brazoI = 1, brazoD = if (come) 2 else 0, pies = if (f == 7) 1 else 0)
+            cuboDePalomitas(20, 19)
+            if (f in 1..2) { put(21 + f, 13 - f, MAIZ); put(22 + f, 13 - f, ORO_M) }
+            if (f == 3) put(18, 17, MAIZ)
+        }
+        MascotMood.Clapper -> {
+            val cerrada = f == 3 || f == 4
+            cuerpo(dx = -4, dy = if (f == 3) -1 else 0, ojos = if (cerrada) "alegre" else "mira_der", brazoI = if (cerrada) 4 else 0, brazoD = 2, pies = f / 2)
+            rect(20, 17, 11, 8, LADO); rect(20, 17, 11, 1, METAL); rect(22, 20, 7, 1, METAL); rect(22, 22, 5, 1, METAL)
+            val abertura = listOf(5, 6, 5, 0, 0, 3)[f]
+            for (i in 0..10) rect(20 + i, 14 - Math.rint(i * abertura / 10.0).toInt(), 1, 2, if ((i / 2) % 2 == 1) BLANCO else AZUL_CLARO)
+            if (cerrada) { put(19, 11, PICO); put(24, 10, ORO_M); put(30, 11, PICO) }
+        }
     }
     return px
 }
@@ -443,6 +469,10 @@ internal val FRASES_ARVIKO = listOf(
     "¡Esa canción me pone a bailar!", "Mis audífonos están listos", "¡Un temazo, mi socio!", "¿Otra vueltecita?",
 )
 internal const val FRASE_COSQUILLAS = "¡Me haces cosquillas!"
+private val TRANQUILAS = setOf(MascotMood.Greeting, MascotMood.Empty)
+private val GESTOS = listOf(MascotMood.Wink, MascotMood.Jump, MascotMood.Headphones, MascotMood.Yawning)
+private const val DURA_GESTO_MS = 2_200L
+
 internal val REACCIONES = listOf(
     MascotMood.Greeting, MascotMood.Jump, MascotMood.Laugh, MascotMood.Wink, MascotMood.Surprised,
     MascotMood.Clapping, MascotMood.Scratching, MascotMood.Switch, MascotMood.Headphones,
@@ -486,11 +516,26 @@ fun MascotTocable(base: MascotMood, size: Dp = 96.dp, modifier: Modifier = Modif
         delay(DURA_GLOBO_MS)
         escena = null; frase = null
     }
+    var gesto by remember(base) { mutableStateOf<MascotMood?>(null) }
+    val quieta = sinAnimaciones()
+    LaunchedEffect(base, reaccionar, quieta) {
+        gesto = null
+        if (!reaccionar || quieta || base !in TRANQUILAS) return@LaunchedEffect
+        var ultimo: MascotMood? = null
+        while (true) {
+            delay(Random.nextLong(7_000, 14_000))
+            // Con la app en segundo plano no hay cuadros: espera aquí dormida en vez de gesticular sin que nadie la vea.
+            withFrameNanos { }
+            gesto = otraDistinta(GESTOS, ultimo).also { ultimo = it }
+            delay(DURA_GESTO_MS)
+            gesto = null
+        }
+    }
     val tocable = if (reaccionar) Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = "Saludar a ARVIKO") {
         toques.tocar(SystemClock.uptimeMillis())?.let { (e, f) -> escena = e; frase = f; vez++ }
     } else Modifier
     Box(modifier.then(tocable)) {
-        Mascot(if (reaccionar) escena ?: base else base, size)
+        Mascot(if (reaccionar) escena ?: gesto ?: base else base, size)
         val texto = frase
         if (reaccionar && texto != null) {
             val alto = with(LocalDensity.current) { 40.dp.roundToPx() }

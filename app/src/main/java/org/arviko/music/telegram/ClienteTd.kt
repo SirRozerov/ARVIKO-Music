@@ -23,9 +23,16 @@ private const val CONECTADO = "conectado"
 fun hayCuentaDeTelegram(contexto: Context): Boolean =
     contexto.getSharedPreferences("telegram_sesion", Context.MODE_PRIVATE).getBoolean(CONECTADO, contexto.filesDir.resolve("tdlib").exists())
 
+/** Telegram cerró la sesión sin que nadie lo pidiera aquí (la quitaron desde otro teléfono o la app cambió de clave). */
+fun pideEntrarOtraVez(contexto: Context): Boolean =
+    contexto.getSharedPreferences("telegram_sesion", Context.MODE_PRIVATE).getBoolean("entrar_otra_vez", false)
+
 class ClienteTd(private val contexto: Context) : Puerto {
     private val _estado = MutableStateFlow<EstadoSesion>(EstadoSesion.Iniciando)
     val estado: StateFlow<EstadoSesion> = _estado
+
+    private val _enlace = MutableStateFlow<TdApi.ConnectionState?>(null)
+    val enlace: StateFlow<TdApi.ConnectionState?> = _enlace
 
     private val _archivos = MutableSharedFlow<TdApi.File>(extraBufferCapacity = 128, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val archivos: SharedFlow<TdApi.File> = _archivos
@@ -36,7 +43,6 @@ class ClienteTd(private val contexto: Context) : Puerto {
     private val memoria = contexto.getSharedPreferences("telegram_sesion", Context.MODE_PRIVATE)
     @Volatile private var pedidoPorLaPersona = false
 
-    /** Telegram cerró la sesión sin que nadie lo pidiera aquí (la quitaron desde otro teléfono o la app cambió de clave). */
     val hayQueEntrarOtraVez: Boolean get() = memoria.getBoolean("entrar_otra_vez", false)
 
     init { borrarTemporales(); abrir() }
@@ -45,7 +51,7 @@ class ClienteTd(private val contexto: Context) : Puerto {
     private fun borrarTemporales() { for (d in listOf("music", "temp")) contexto.filesDir.resolve("tdlib/archivos/$d").deleteRecursively() }
 
     // TDLib avisa desde su propio hilo, a veces antes de que [cliente] quede guardado: quien responde espera al candado.
-    private fun abrir() = synchronized(candado) { cliente = crear() }
+    private fun abrir() = synchronized(candado) { _enlace.value = null; cliente = crear() }
 
     private fun crear(): Client {
         Client.execute(TdApi.SetLogVerbosityLevel(0))
@@ -55,6 +61,7 @@ class ClienteTd(private val contexto: Context) : Puerto {
     private fun alActualizar(o: TdApi.Object) {
         when (o) {
             is TdApi.UpdateAuthorizationState -> alCambiarAutorizacion(o.authorizationState)
+            is TdApi.UpdateConnectionState -> _enlace.value = o.state
             is TdApi.UpdateFile -> _archivos.tryEmit(o.file)
         }
     }

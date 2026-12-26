@@ -67,7 +67,7 @@ fun Deslizador(valor: Float, alCambiar: (Float) -> Unit, rango: ClosedFloatingPo
     estado.value = valor
     Slider(
         estado, alCambiar, modifier.semantics { contentDescription = nombre }, interactionSource = dedo,
-        thumb = { Box(Modifier.size(20.dp).graphicsLayer { scaleX = escala; scaleY = escala }.background(if (LocalPaleta.current.clara) ArvikoBlue else Color.White, CircleShape)) },
+        thumb = { Box(Modifier.size(20.dp).graphicsLayer { scaleX = escala; scaleY = escala }.background(Color.White, CircleShape)) },
         track = { s ->
             val riel = Riel; val lleno = ArvikoBlueLight
             Canvas(Modifier.fillMaxWidth().height(5.dp)) {

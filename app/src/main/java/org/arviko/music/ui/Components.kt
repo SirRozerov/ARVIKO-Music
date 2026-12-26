@@ -278,7 +278,7 @@ fun Ficha(icon: ImageVector, title: String, count: Int, tint: Color, modifier: M
 
 @Composable
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
-    val fondo by animateColorAsState(if (selected) ArvikoBlue else if (LocalPaleta.current.clara) FondoCampo else CardHigh, tween(180), label = "pill")
+    val fondo by animateColorAsState(if (selected) ArvikoBlue else CardHigh, tween(180), label = "pill")
     Text(
         text, color = if (selected) Color.White else TextSoft, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
         modifier = Modifier.clip(FormaBoton).background(fondo).pulsable().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),

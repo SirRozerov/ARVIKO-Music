@@ -27,7 +27,7 @@ import org.arviko.music.data.Song
 
 /** Pantalla para el carro: pocas cosas, enormes y quietas. No se apaga sola mientras está abierta. */
 @Composable
-fun ModoCarro(vm: MusicViewModel, pendiente: Song?, onSeguir: (salto: Int) -> Unit, onCerrar: () -> Unit) = SiempreOscuro {
+fun ModoCarro(vm: MusicViewModel, pendiente: Song?, onSeguir: (salto: Int) -> Unit, onCerrar: () -> Unit) = SiempreNegro {
     val state by vm.player.state.collectAsState()
     val favoritas by vm.favoriteIds.collectAsState()
     val conColor by Settings.coloresPortada.collectAsState()

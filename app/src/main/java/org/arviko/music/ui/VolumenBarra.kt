@@ -121,7 +121,7 @@ fun ContenidoAvisoVolumen(alAceptar: () -> Unit, alCancelar: () -> Unit, modifie
         Text("Volumen por encima de 100", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Desde aquí la música se amplifica hasta 300. Puede sonar distorsionada y, si es muy fuerte, dañar las bocinas o tus oídos. Súbelo poco a poco, sobre todo con audífonos.",
+            "Desde aquí el sonido se amplifica hasta 300. Puede sonar distorsionado y, si es muy fuerte, dañar las bocinas o tus oídos. Súbelo poco a poco, sobre todo con audífonos.",
             color = TextSoft, style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(16.dp))
@@ -133,7 +133,21 @@ fun ContenidoAvisoVolumen(alAceptar: () -> Unit, alCancelar: () -> Unit, modifie
 }
 
 // Ventanas abiertas encima de la app, de abajo arriba. La barra sale solo en la última: en las demás quedaría tapada.
-private val ventanas = mutableStateListOf<Any>()
+private class Ventana(val pantalla: android.app.Activity?)
+private val ventanas = mutableStateListOf<Ventana>()
+
+private tailrec fun android.content.Context.pantalla(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.pantalla()
+    else -> null
+}
+
+// Una hoja que quedó abierta en la lista no debe esconder la barra en el reproductor de video, que es otra pantalla.
+@Composable
+private fun ventanasDeAqui(): List<Ventana> {
+    val aqui = androidx.compose.ui.platform.LocalContext.current.pantalla()
+    return ventanas.filter { it.pantalla === aqui }
+}
 
 private class EstadoBarra(val transicion: MutableTransitionState<Boolean>, val alTocar: (Boolean) -> Unit)
 
@@ -143,6 +157,8 @@ private fun rememberEstadoBarra(leToca: Boolean): EstadoBarra {
     var visto by remember { mutableIntStateOf(aviso) }
     var tocando by remember { mutableStateOf(false) }
     val estado = remember { EstadoBarra(MutableTransitionState(false)) { tocando = it } }
+    // Lo que se cambió dentro de un video ya se vio allí: al volver a la lista la barra salía otra vez sola.
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { visto = Volumen.aviso.value; onStopOrDispose { } }
     LaunchedEffect(aviso, tocando, leToca) {
         if (!leToca) { visto = aviso; estado.transicion.targetState = false; return@LaunchedEffect }
         if (aviso == visto && !estado.transicion.targetState) return@LaunchedEffect
@@ -171,7 +187,7 @@ private fun altoDeBarra(hueco: androidx.compose.ui.unit.Dp) = (hueco - 180.dp).c
 
 @Composable
 fun BarraVolumen(modifier: Modifier = Modifier) {
-    val estado = rememberEstadoBarra(ventanas.isEmpty())
+    val estado = rememberEstadoBarra(ventanasDeAqui().isEmpty())
     BoxWithConstraints(modifier.fillMaxSize().systemBarsPadding().padding(end = 14.dp), contentAlignment = Alignment.CenterEnd) {
         val alto = altoDeBarra(maxHeight)
         AnimatedVisibility(estado.transicion, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) { PanelDeVolumen(alto, estado.alTocar) }
@@ -184,14 +200,15 @@ fun BarraVolumen(modifier: Modifier = Modifier) {
 @Composable
 fun VolumenEnVentana() {
     val vista = androidx.compose.ui.platform.LocalView.current
-    val yo = remember { Any() }
+    val pantalla = androidx.compose.ui.platform.LocalContext.current.pantalla()
+    val yo = remember { Ventana(pantalla) }
     DisposableEffect(vista) {
         val oyente = androidx.core.view.ViewCompat.OnUnhandledKeyEventListenerCompat { v, e -> Volumen.tecla(v.context, e) }
         androidx.core.view.ViewCompat.addOnUnhandledKeyEventListener(vista, oyente)
         ventanas += yo
         onDispose { ventanas -= yo; androidx.core.view.ViewCompat.removeOnUnhandledKeyEventListener(vista, oyente) }
     }
-    val estado = rememberEstadoBarra(ventanas.lastOrNull() === yo)
+    val estado = rememberEstadoBarra(ventanasDeAqui().lastOrNull() === yo)
     if (!estado.transicion.currentState && !estado.transicion.targetState) return
     val margen = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.roundToPx() }
     val aviso = (vista.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.decorView

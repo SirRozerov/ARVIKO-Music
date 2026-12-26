@@ -17,6 +17,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -423,6 +427,17 @@ fun Descargador(vm: TelegramViewModel, contenido: @Composable (pedir: (List<Audi
 private fun escrituraConcedida(context: android.content.Context) =
     androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
+private fun claveDeFila(a: AudioTg) = "${a.chatId}:${a.mensajeId}"
+
+/** Avisa de las canciones que de verdad salieron en pantalla, no de todas las cargadas. */
+@Composable
+internal fun CuentaVisitas(rueda: LazyListState, audios: List<AudioTg>, clave: (AudioTg) -> Any, alVer: (List<AudioTg>) -> Unit) {
+    LaunchedEffect(rueda, audios) {
+        val porClave = audios.associateBy(clave)
+        snapshotFlow { rueda.layoutInfo.visibleItemsInfo.mapNotNull { porClave[it.key] } }.distinctUntilChanged().collect { if (it.isNotEmpty()) alVer(it) }
+    }
+}
+
 @Composable
 fun ChatAudiosScreen(vm: TelegramViewModel, chatId: Long, titulo: String, onBack: () -> Unit) {
     LaunchedEffect(chatId) { vm.abrirChat(chatId) }
@@ -447,7 +462,9 @@ fun ChatAudiosScreen(vm: TelegramViewModel, chatId: Long, titulo: String, onBack
             AvisoBanner(vm)
             if (aBajar.isNotEmpty()) BarraDeElegidas(aBajar, { pedir(aBajar) }, { vm.elegidas.value = emptySet() })
         }) {
-            LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val rueda = rememberLazyListState()
+            CuentaVisitas(rueda, lista.audios, { it.mensajeId }, vm::seVieron)
+            LazyColumn(state = rueda, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 item {
                     Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryButton("Crear lista con lo descargado de este canal", Ico.Queue, Modifier.fillMaxWidth()) { vm.crearListaDeCanal(chat) }
@@ -677,7 +694,9 @@ private fun ResultadosRevision(vm: TelegramViewModel, r: Revision.Resultados) {
             AvisoBanner(vm)
             if (aBajar.isNotEmpty()) BarraDeElegidas(aBajar, { pedir(aBajar) }, { vm.elegidasRevision.value = emptySet() })
         }) {
-            LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val rueda = rememberLazyListState()
+            CuentaVisitas(rueda, todas, ::claveDeFila, vm::seVieron)
+            LazyColumn(state = rueda, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (todas.isEmpty()) item { EmptyState(Ico.Note, "No hay canciones nuevas en tus canales.") }
                 else item(key = "aviso") {
                     val canalesConNovedades = r.canales.count { it.resultado.audios.isNotEmpty() }
@@ -701,7 +720,7 @@ private fun ResultadosRevision(vm: TelegramViewModel, r: Revision.Resultados) {
                     if (canal.resultado.audios.isEmpty() && canal.resultado.error == null) return@forEach
                     item(key = "t${canal.resultado.chatId}") { SectionTitle("${canal.titulo} (${canal.resultado.audios.size})") }
                     if (canal.resultado.error != null) item(key = "e${canal.resultado.chatId}") { Text("No pude revisar este canal.", color = Rojo, modifier = Modifier.padding(start = 20.dp)) }
-                    items(canal.resultado.audios, key = { "${it.chatId}:${it.mensajeId}" }) { a ->
+                    items(canal.resultado.audios, key = ::claveDeFila) { a ->
                         val clave = claveDe(a)
                         FilaAudio(a, clave in ya, clave in elegidas, progreso[clave], { vm.alternarElegidaRevision(clave) }, { vm.cancelar(clave) }, { vm.descartarFallo(clave) })
                     }

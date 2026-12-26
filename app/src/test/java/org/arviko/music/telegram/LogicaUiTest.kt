@@ -31,6 +31,13 @@ class LogicaUiTest {
         assertTrue(errorParaMostrar(java.io.IOException("x")).texto.contains("internet"))
     }
 
+    @Test fun soloCulpaAlInternetCuandoEsElInternet() {
+        for (e in listOf(ErrorTelegram(400, "Chat not found"), ErrorTelegram(401, "Unauthorized"), ErrorTelegram(500, "Internal"), ErrorTelegram(400, "MSG_ID_INVALID")))
+            assertFalse(e.message, "internet" in errorParaMostrar(e).texto)
+        assertEquals(4, listOf(400 to "Chat not found", 401 to "Unauthorized", 500 to "Internal", 400 to "MSG_ID_INVALID").map { (c, m) -> errorParaMostrar(ErrorTelegram(c, m)).texto }.distinct().size)
+        assertTrue("internet" in errorParaMostrar(ErrorTelegram(0, "La descarga no terminó")).texto)
+    }
+
     @Test fun tamanos() {
         assertEquals("1 KB", bytesLegibles(10))
         assertEquals("500 KB", bytesLegibles(500 * 1024L))

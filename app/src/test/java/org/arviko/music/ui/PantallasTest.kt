@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -18,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import org.arviko.music.video.EsquinasDelVideo
 import androidx.compose.ui.text.TextLayoutResult
 import org.arviko.music.*
 import org.arviko.music.data.*
@@ -213,10 +217,15 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
         val cliente = vacio(org.arviko.music.telegram.ClienteTd::class.java)
         poner(cliente, "memoria", app.getSharedPreferences("telegram_sesion", 0).apply { edit().putBoolean("entrar_otra_vez", true).commit() })
         poner(tg, "cliente", cliente)
+        poner(tg, "visitas", org.arviko.music.telegram.Visitas(org.arviko.music.telegram.PuertoFalso { org.drinkless.tdlib.TdApi.Ok() }))
         poner(app, "telegram\$delegate", lazyOf(tg))
         val vm = MusicViewModel(app); val tvm = TelegramViewModel(app); val cvm = CompartirViewModel(app)
 
         var capa by mutableStateOf(0)
+        var enVideos = emptyList<org.arviko.music.video.Video>()
+        val viendo = org.arviko.music.video.EstadoVideo("Canción en video con un nombre bastante largo", true, false, 3_725_000, 1.25f, true, true,
+            subtitulos = listOf(org.arviko.music.video.Opcion("Sin subtítulos", true) {}, org.arviko.music.video.Opcion("Español", false) {}), puedeFlotar = true, fecha = "24 dic", calidad = "1080p", conIntro = true)
+        val vistos = mapOf(1L to org.arviko.music.video.avance(900_000, 3_725_000, 9), 2L to org.arviko.music.video.avance(3_725_000, 3_725_000), 3L to org.arviko.music.video.avance(900_000, 3_725_000, 5))
         regla.mainClock.autoAdvance = false
         regla.setContent {
             ArvikoTheme {
@@ -242,6 +251,23 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
                                 FilaAudio(a, false, true, null, {}, {}, {}, eligiendo = true)
                             }
                         }
+                        13, 15, 20, 21, 23, 24, 25 -> {
+                            val vista = org.arviko.music.video.VistaVideos(app).apply {
+                                seccion = when (capa) { 20 -> org.arviko.music.video.Seccion.Carpetas; 23, 25 -> org.arviko.music.video.Seccion.Reels; else -> org.arviko.music.video.Seccion.Todos }
+                                if (capa == 24) carpeta = "DCIM/Carpeta 1"
+                                seleccion = if (capa == 21) setOf(1L, 2L) else emptySet()
+                            }
+                            val lista = if (capa == 25) enVideos.filterNot { it.esReel } else if (capa == 15) enVideos.take(4) else enVideos
+                            org.arviko.music.video.ListaDeVideos(vista, if (capa == 15) org.arviko.music.video.AccesoVideos.Parte else org.arviko.music.video.AccesoVideos.Todo, lista, vistos, org.arviko.music.video.AccionesLista())
+                        }
+                        14 -> org.arviko.music.video.ListaDeVideos(org.arviko.music.video.VistaVideos(app), org.arviko.music.video.AccesoVideos.Nada, null, emptyMap(), org.arviko.music.video.AccionesLista())
+                        16 -> org.arviko.music.video.ControlesEncima(viendo, { 65_000 }, org.arviko.music.video.AccionesVideo(), {}, {})
+                        26 -> org.arviko.music.video.ControlesDeReel(viendo, { 65_000 }, org.arviko.music.video.AccionesVideo(), {}, {})
+                        27 -> Column { Box(Modifier.fillMaxWidth().height(minOf(200, alto / 3).dp)) { EsquinasDelVideo(org.arviko.music.video.AccionesVideo()) }
+                            org.arviko.music.video.PanelDePie(viendo, { 65_000 }, org.arviko.music.video.AccionesVideo(), {}) { items(enVideos.size) { org.arviko.music.video.FilaVideo(enVideos[it], null, null, emptyList(), {}, null) } } }
+                        17, 18, 22 -> org.arviko.music.video.PanelDeOpciones(if (capa == 17) org.arviko.music.video.Panel.Subtitulos else if (capa == 18) org.arviko.music.video.Panel.Velocidad else org.arviko.music.video.Panel.Mas,
+                            viendo, org.arviko.music.video.AccionesVideo(), org.arviko.music.video.Ajuste.Ajustar) {}
+                        19 -> org.arviko.music.video.BotonDesbloquear {}
                         12 -> { Column { for (p in listOf(null, Progreso.Esperando, Progreso.Bajando(1, 3), Progreso.Fallo("x"))) { androidx.compose.foundation.layout.Row { BotonBajar(p, false, false) {}; BotonBajar(p, false, true) {} } }; BotonBajar(null, true, false) {} } }
                         9 -> { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { FilaAnuncio(AnuncioTg(1, 1, "Canal de recetas cubanas", "Aprende a hacer congrí, ropa vieja y yuca con mojo desde tu casa.", "Ver canal", "https://t.me/x", "Recetas S.A.", false, null), {}, {}) } }
                     }
@@ -306,6 +332,10 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
 
         flujo<Int>(Volumen, "_nivel").value = 160; flujo<Int>(Volumen, "_aviso").value += 1; esperar(600); revisar("13-barra-volumen"); foto("13-barra-volumen")
         flujo<Boolean>(Volumen, "_pideAviso").value = true; esperar(); recorrer("13-aviso-volumen"); Volumen.cerrarAviso(); esperar(3000)
+        val videos = (1..12L).map { org.arviko.music.video.Video(it, if (it == 1L) "Canción en video con un nombre muy largo grabado en la fiesta.mp4" else "Canción $it.mp4", 3_725_000, 1_760_000_000, 1_500_000_000, if (it % 4 == 0L) 1080 else 1920, if (it % 4 == 0L) 1920 else 1080, carpeta = "DCIM/Carpeta ${it % 3}") }
+        enVideos = videos
+        for ((nombre, c) in listOf("15-videos" to 13, "15-videos-sin-permiso" to 14, "15-videos-parte" to 15, "15-videos-carpetas" to 20, "15-videos-elegidos" to 21, "16-video-controles" to 16, "16-video-subtitulos" to 17, "16-video-velocidad" to 18, "16-video-bloqueado" to 19, "16-video-opciones" to 22, "15-videos-reels" to 23, "15-videos-en-carpeta" to 24, "15-videos-sin-reels" to 25, "16-video-reel" to 26, "16-video-de-pie" to 27)) { capa = c; esperar(); recorrer(nombre) }
+
         capa = 2; esperar(); recorrer("14-temporizador")
         capa = 3; esperar(); recorrer("14-anadir-a-lista")
         capa = 4; esperar(); recorrer("14-privacidad")

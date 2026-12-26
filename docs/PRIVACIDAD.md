@@ -8,11 +8,15 @@ ARVIKO Music no tiene cuentas ni estadísticas, y ARVIKO no pone publicidad. No 
 
 ## Permisos
 
-Música: para encontrar las canciones del teléfono. Avisos: para los controles de reproducción y las descargas. Ajustes del sistema: solo si eliges «Usar como tono de llamada».
+Música: para encontrar las canciones del teléfono. Videos: solo si entras en Videos, para verlos o guardar su sonido como música; no salen del teléfono. Avisos: para los controles de reproducción y las descargas. Ajustes del sistema: solo si eliges «Usar como tono de llamada».
+
+## Audios que abres desde otra app
+
+Si abres un audio desde tus archivos o WhatsApp y no está en tu música, la app guarda una copia temporal en el teléfono para poder tocarlo. La borra al abrir otro audio así o la próxima vez que se inicia. No se sube a ningún sitio.
 
 ## Telegram
 
-Solo si entras. Tu número y el código van directo a Telegram, no a ARVIKO. Telegram recibe también el modelo de tu teléfono, la versión de Android y de la app, y tu dirección IP, como con cualquier app suya. La sesión se guarda cifrada en el teléfono. La app solo lee tus canales, grupos y bots para mostrar audios y baja los que tú eliges. Lo que escuchas sin descargar pasa por el teléfono solo mientras suena y se borra solo. «Cerrar sesión» la borra.
+Solo si entras. Tu número y el código van directo a Telegram, no a ARVIKO. Telegram recibe también el modelo de tu teléfono, la versión de Android y de la app, y tu dirección IP, como con cualquier app suya. La sesión se guarda cifrada en el teléfono. La app solo lee tus canales, grupos y bots para mostrar audios y baja los que tú eliges. Cuando ves o escuchas las canciones de un canal, Telegram lo sabe: el canal recibe la visita y esos mensajes quedan como leídos, igual que si lo abrieras en Telegram. Lo que escuchas sin descargar pasa por el teléfono solo mientras suena y se borra solo. «Cerrar sesión» la borra.
 
 ## Anuncios de Telegram
 

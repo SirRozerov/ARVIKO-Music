@@ -37,6 +37,7 @@ sealed interface Dest {
     data class Auto(val lista: org.arviko.music.data.ListaAuto) : Dest
     data object Logros : Dest
     data object Licencias : Dest
+    data object Videos : Dest
     data class ListaRecibida(val lista: org.arviko.music.data.ListaCompartida) : Dest
 }
 

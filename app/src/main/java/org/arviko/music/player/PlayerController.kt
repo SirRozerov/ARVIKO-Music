@@ -23,6 +23,7 @@ data class PlayerState(
     val audioInfo: String = "",
     val error: String? = null,
     private val orden: List<Int> = emptyList(),
+    val cargando: Boolean = false,
 ) {
     /** Puestos de [queueIds] en el orden en que van a sonar. */
     val recorrido: List<Int> get() = if (orden.size == queueIds.size) orden else queueIds.indices.toList()
@@ -129,6 +130,7 @@ class PlayerController(private val context: Context) {
             audioInfo = info,
             error = error ?: _state.value.error.takeIf { c.playerError != null },
             orden = orden,
+            cargando = c.playbackState == Player.STATE_BUFFERING && c.playWhenReady,
         )
     }
 
@@ -150,6 +152,15 @@ class PlayerController(private val context: Context) {
 
     /** Sigue con la última cola, o con la de al lado si hay [salto]; solo si ya no queda ninguna de sus canciones se toca [otras]. */
     fun reanudar(otras: List<Song>, salto: Int = 0) = run { PlaybackService.reanudar(salto) { play(otras, 0) } }
+
+    fun preparar(otras: List<Song>) = run { c ->
+        PlaybackService.preparar {
+            if (otras.isEmpty()) return@preparar
+            c.pause()
+            c.setMediaItems(otras.map(::item), 0, 0)
+            c.prepare()
+        }
+    }
 
     fun playNext(songs: List<Song>) = run { c ->
         val at = if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1
@@ -211,6 +222,7 @@ class PlayerController(private val context: Context) {
         if (sonando) c.play()
     }
     fun togglePlay() = run { Util.handlePlayPauseButtonAction(it) }
+    fun pause() = run { it.pause() }
     fun next() = run { it.seekToNextMediaItem() }
 
     // Con la mezcla activada, «anterior» de Media3 salta a una canción al azar; se vuelve a la última que sonó de verdad.

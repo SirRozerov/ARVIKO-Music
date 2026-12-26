@@ -16,19 +16,22 @@ data class ClaveAudio(val chatId: Long, val mensajeId: Long)
 class TelegramMusic(private val context: Context, private val library: Library) {
     private val cliente = ClienteTd(context)
     private val red = RedWifi(context)
-    private val chats = RepoChats(cliente)
-    private val audios = RepoAudios(cliente)
-    private val anuncios = RepoAnuncios(cliente)
+    private val conChats = BuscaChats(cliente)
+    private val chats = RepoChats(conChats)
+    private val audios = RepoAudios(conChats)
+    private val anuncios = RepoAnuncios(conChats)
+    private val visitas = Visitas(conChats)
     /** La persona aceptó escuchar con datos móviles; vale hasta que se cierre la app. */
     @Volatile var datosParaEscuchar = false
     val escuchas = ArchivosDeEscucha(cliente, cliente.archivos, hayRed = red::hayRed) { datosParaEscuchar || red.hayWifi() || !org.arviko.music.data.Settings.descargasSoloWifi.value }
     private val descarga = DescargaAudio(cliente, cliente.archivos)
     private val almacen = AlmacenRevisionPrefs(context)
     private val fichas = FichasDeChats(context)
-    private val revisor = Revisor(cliente, almacen)
+    private val revisor = Revisor(conChats, almacen)
     private val importador = ImportadorAudio(context, library.dao, DestinoMediaStore(context))
 
     val sesion: StateFlow<EstadoSesion> = cliente.estado
+    val conexion: Flow<Conexion> get() = seguirConexion(cliente.estado, cliente.enlace, red.cambiosDeRed())
 
     val hayQueEntrarOtraVez: Boolean get() = cliente.hayQueEntrarOtraVez
 
@@ -40,6 +43,7 @@ class TelegramMusic(private val context: Context, private val library: Library) 
     /** Borra la sesión y los datos de TDLib. Las canciones ya bajadas se quedan en la biblioteca. */
     suspend fun cerrarSesion(): Boolean {
         SinGuardar.olvidar()
+        visitas.olvidar()
         val limpio = cliente.cerrarSesion()
         almacen.borrarTodo()
         fichas.borrarTodo()
@@ -57,6 +61,8 @@ class TelegramMusic(private val context: Context, private val library: Library) 
     suspend fun fotoDe(chat: ChatTg): String? = chats.foto(chat)
 
     suspend fun audiosDe(chatId: Long, desde: Long = 0L, minimo: Int = 30): PaginaAudios = audios.pagina(chatId, desde, minimo)
+
+    fun seVieron(lista: List<AudioTg>) = visitas.seVieron(lista)
 
     suspend fun anuncioDe(chatId: Long): AnuncioTg? = anuncios.de(chatId)
     suspend fun anuncioVisto(a: AnuncioTg) = anuncios.visto(a)

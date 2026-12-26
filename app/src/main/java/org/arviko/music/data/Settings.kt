@@ -19,6 +19,8 @@ object Settings {
 
     private val _coloresPortada = MutableStateFlow(true)
     val coloresPortada: StateFlow<Boolean> = _coloresPortada
+    private val _portadaVibra = MutableStateFlow(true)
+    val portadaVibra: StateFlow<Boolean> = _portadaVibra
     private val _cristal = MutableStateFlow(false)
     val cristal: StateFlow<Boolean> = _cristal
     private val _fondo = MutableStateFlow(Fondo.Negro)
@@ -83,6 +85,7 @@ object Settings {
         _excluded.value = prefs.getStringSet("excluded", emptySet()).orEmpty().toSet()
         _lowCovers.value = prefs.getBoolean("lowCovers", false)
         _coloresPortada.value = prefs.getBoolean("coloresPortada", true)
+        _portadaVibra.value = prefs.getBoolean("portadaVibra", true)
         _cristal.value = prefs.getBoolean("cristal", false)
         _fondo.value = Fondo.entries.firstOrNull { it.name == prefs.getString("fondo", null) } ?: Fondo.Negro
         _colorPrincipal.value = ColorPrincipal.entries.firstOrNull { it.name == prefs.getString("colorPrincipal", null) } ?: ColorPrincipal.Azul
@@ -118,6 +121,7 @@ object Settings {
     fun setMinSeconds(v: Int) { _minSeconds.value = v; prefs.edit().putInt("minSeconds", v).apply() }
     fun setLowCovers(v: Boolean) { _lowCovers.value = v; prefs.edit().putBoolean("lowCovers", v).apply() }
     fun setColoresPortada(v: Boolean) { _coloresPortada.value = v; prefs.edit().putBoolean("coloresPortada", v).apply() }
+    fun setPortadaVibra(v: Boolean) { _portadaVibra.value = v; prefs.edit().putBoolean("portadaVibra", v).apply() }
     fun setCristal(v: Boolean) { _cristal.value = v; prefs.edit().putBoolean("cristal", v).apply() }
     fun setFondo(v: Fondo) { _fondo.value = v; prefs.edit().putString("fondo", v.name).apply() }
     fun setColorPrincipal(v: ColorPrincipal) { setAcentoDelFondo(false); _colorPrincipal.value = v; prefs.edit().putString("colorPrincipal", v.name).apply() }

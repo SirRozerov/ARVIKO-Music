@@ -83,12 +83,25 @@ class CapturasTest {
         guardar("8-descargas") { Pantalla { DescargasTab(tvm) {} } }
     }
 
+    @Test @Config(qualifiers = "es-w390dp-h800dp-xhdpi") fun indicadorDeTelegram() = guardar("8b-telegram-conectado") {
+        Pantalla {
+            androidx.compose.foundation.layout.Column {
+                for (c in org.arviko.music.telegram.Conexion.entries) Cabecera("Descargas") {
+                    EstadoTelegram(c, Modifier.padding(end = 4.dp))
+                    BotonCabecera(Ico.Repeat, "Revisar ahora") {}
+                    BotonCabecera(Ico.Settings, "Ajustes") {}
+                }
+            }
+        }
+    }
+
     @Test fun avisoCancionesNuevas() {
         org.robolectric.Shadows.shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, org.arviko.music.player.PlaybackService::class.java))
         // TDLib es código nativo y no carga en Robolectric: se arma una TelegramMusic vacía que solo sabe decir qué canciones ya están guardadas.
         val unsafe = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null) as sun.misc.Unsafe
         val falsa = unsafe.allocateInstance(org.arviko.music.telegram.TelegramMusic::class.java)
         org.arviko.music.telegram.TelegramMusic::class.java.getDeclaredField("library").apply { isAccessible = true }.set(falsa, app.library)
+        org.arviko.music.telegram.TelegramMusic::class.java.getDeclaredField("visitas").apply { isAccessible = true }.set(falsa, org.arviko.music.telegram.Visitas(org.arviko.music.telegram.PuertoFalso { org.drinkless.tdlib.TdApi.Ok() }))
         org.arviko.music.App::class.java.getDeclaredField("telegram\$delegate").apply { isAccessible = true }.set(app, lazyOf(falsa))
         val tvm = org.arviko.music.TelegramViewModel(app)
         fun audio(m: Long, t: String, a: String, seg: Int, mb: Long) = org.arviko.music.telegram.AudioTg(1, m, t, a, seg, "$t.mp3", "audio/mpeg", mb * 1_000_000, m.toInt(), null, null, 0)
@@ -188,10 +201,13 @@ class CapturasTest {
         val tg = vacio(org.arviko.music.telegram.TelegramMusic::class.java); poner(tg, "library", app.library)
         poner(tg, "sesion", kotlinx.coroutines.flow.MutableStateFlow<org.arviko.music.telegram.EstadoSesion>(org.arviko.music.telegram.EstadoSesion.PideTelefono))
         val cliente = vacio(org.arviko.music.telegram.ClienteTd::class.java); poner(cliente, "memoria", app.getSharedPreferences("telegram_sesion", 0)); poner(tg, "cliente", cliente)
+        poner(cliente, "estado", kotlinx.coroutines.flow.MutableStateFlow<org.arviko.music.telegram.EstadoSesion>(org.arviko.music.telegram.EstadoSesion.Lista))
+        poner(cliente, "enlace", kotlinx.coroutines.flow.MutableStateFlow<org.drinkless.tdlib.TdApi.ConnectionState?>(org.drinkless.tdlib.TdApi.ConnectionStateReady()))
+        poner(tg, "red", org.arviko.music.telegram.RedWifi(app)); poner(tg, "visitas", org.arviko.music.telegram.Visitas(org.arviko.music.telegram.PuertoFalso { org.drinkless.tdlib.TdApi.Ok() }))
         poner(app, "telegram\$delegate", lazyOf(tg))
         val tvm = org.arviko.music.TelegramViewModel(app); val cvm = org.arviko.music.CompartirViewModel(app)
         regla.mainClock.autoAdvance = false
-        // FONDO=Claro COLOR=Verde saca las mismas fotos con otros colores.
+        // FONDO=Oscuro COLOR=Verde saca las mismas fotos con otros colores.
         val conFondo = System.getenv("FONDO")?.let(org.arviko.music.data.Fondo::valueOf); val conColor = System.getenv("COLOR")?.let(org.arviko.music.data.ColorPrincipal::valueOf)
         conFondo?.let(org.arviko.music.data.Settings::setFondo); conColor?.let(org.arviko.music.data.Settings::setColorPrincipal)
         val prefijo = listOfNotNull("app", conFondo?.name, conColor?.name).joinToString("-")
@@ -236,6 +252,9 @@ class CapturasTest {
         val clave = org.arviko.music.telegram.claveDe(audio(1, 9))
         flujo<Map<org.arviko.music.telegram.ClaveAudio, org.arviko.music.telegram.AudioTg>>(tvm, "_enCurso").value = mapOf(clave to audio(1, 9))
         flujo<Map<org.arviko.music.telegram.ClaveAudio, org.arviko.music.Progreso>>(tvm, "_progreso").value = mapOf(clave to org.arviko.music.Progreso.Bajando(2_100_000, 3_400_000))
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val conRed = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also { org.robolectric.Shadows.shadowOf(it).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+        org.robolectric.Shadows.shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, conRed)
         tocar("Inicio"); tocar("Descargas"); foto("descargas-llena")
         estado.value = org.arviko.music.player.PlayerState(); tocar("Inicio"); foto("inicio-vacio")
     }

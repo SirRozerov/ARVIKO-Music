@@ -2,7 +2,7 @@ package org.arviko.music.data
 
 import androidx.compose.ui.graphics.Color
 
-enum class Fondo(val nombre: String) { Negro("Negro puro"), Oscuro("Oscuro"), Claro("Claro") }
+enum class Fondo(val nombre: String) { Negro("Negro puro"), Oscuro("Oscuro") }
 
 /** Todos aguantan letra blanca encima; lo comprueba PaletaTest. */
 enum class ColorPrincipal(val nombre: String, val color: Color) {

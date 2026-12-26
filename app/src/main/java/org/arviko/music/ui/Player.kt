@@ -65,7 +65,8 @@ fun MiniPlayer(vm: MusicViewModel, pendiente: Song?, alSeguir: (salto: Int) -> U
     }
     val duracion = if (seguir) song?.durationMs ?: 0L else state.durationMs
     val progress by animateFloatAsState((position.toFloat() / duracion.coerceAtLeast(1)).coerceIn(0f, 1f), tween(500, easing = LinearEasing), label = "miniProgress")
-    val latido = rememberLatido(state.isPlaying)
+    val vibra by org.arviko.music.data.Settings.portadaVibra.collectAsState()
+    val latido = rememberLatido(state.isPlaying && vibra)
     val avanzado = ArvikoBlueLight
     val vidrio = cristalActivo()
     val forma = RoundedCornerShape(16.dp)
@@ -74,7 +75,7 @@ fun MiniPlayer(vm: MusicViewModel, pendiente: Song?, alSeguir: (salto: Int) -> U
         val sinAnterior = libre < 90.dp * letraGrande()
         val sinPortada = libre + (if (sinAnterior) 38.dp else 0.dp) < 56.dp * letraGrande()
         Row(
-            Modifier.fillMaxWidth().cristalO(Barra, forma).clip(forma).pulsable().clickable { if (seguir) alSeguir(0) else onOpen() }
+            Modifier.fillMaxWidth().cristalO(Barra, forma).clip(forma).pulsable().clickable(onClick = onOpen)
                 .drawWithContent {
                     drawContent()
                     val alto = 2.dp.toPx()
@@ -208,6 +209,14 @@ fun PlayPauseButton(playing: Boolean, size: Int, icono: Int = (size * 0.4f).toIn
     }
 }
 
+/** Espera un poco antes de salir: en las canciones del teléfono la carga dura un suspiro y el aro parpadearía. */
+@Composable
+internal fun AroDeCarga(lado: Int) {
+    var tarda by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(300); tarda = true }
+    if (tarda) androidx.compose.material3.CircularProgressIndicator(Modifier.requiredSize(lado.dp).semantics { contentDescription = "Cargando" }, color = Fuerte, strokeWidth = 2.5.dp)
+}
+
 private const val DURA_MICROFONO_MS = 560L
 
 /** Qué hace ARVIKO: canta con su micrófono mientras hay voz, lo guarda cuando no, baila si no hay letra y duerme en silencio. */
@@ -228,14 +237,16 @@ private const val PIES_DE_ARVIKO = 24.6f / 32
 private val SobreColor = Color(0xFFC3CEE8)
 
 @Composable
-private fun WaveSeekBar(progress: Float, peaks: FloatArray?, playing: Boolean, conColor: Boolean, modifier: Modifier, onSeek: (Float) -> Unit, onSeekFinished: (Float) -> Unit) {
+internal fun WaveSeekBar(progress: Float, peaks: FloatArray?, playing: Boolean, conColor: Boolean, modifier: Modifier, onSeek: (Float) -> Unit, onSeekFinished: (Float) -> Unit) {
     // Mientras se calcula la onda real se muestra una onda suave que se mueve, para no dejar un hueco.
     val moverOnda = playing && !sinAnimaciones()
     val phase by if (moverOnda && peaks == null) rememberInfiniteTransition(label = "wave").animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "phase") else remember { mutableFloatStateOf(0f) }
     val reveal by animateFloatAsState(if (peaks != null) 1f else 0f, tween(600), label = "reveal")
-    var width by remember { mutableFloatStateOf(1f) }
     var last by remember { mutableFloatStateOf(progress) }
     var tocando by remember { mutableStateOf(false) }
+    // El gesto nace una sola vez: sin esto se queda con la duración que había al abrir el reproductor, que en una canción de Telegram aún es cero.
+    val mover by androidx.compose.runtime.rememberUpdatedState(onSeek)
+    val soltar by androidx.compose.runtime.rememberUpdatedState(onSeekFinished)
     val crece by animateFloatAsState(if (tocando) 1.18f else 1f, spring(0.55f, 500f), label = "crece")
     val hecha = if (conColor) Color.White else ArvikoBlueLight
     val resto = if (conColor) Color.White.copy(alpha = 0.24f) else Riel
@@ -246,17 +257,16 @@ private fun WaveSeekBar(progress: Float, peaks: FloatArray?, playing: Boolean, c
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
                 setProgress { v -> onSeekFinished(v.coerceIn(0f, 1f)); true }
             }
-            .pointerInput(Unit) { detectTapGestures { o -> onSeekFinished((o.x / width).coerceIn(0f, 1f)) } }
+            .pointerInput(Unit) { detectTapGestures { o -> soltar((o.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { tocando = true },
-                    onDragEnd = { tocando = false; onSeekFinished(last) },
-                    onDragCancel = { tocando = false; onSeekFinished(last) },
-                    onDrag = { change, _ -> last = (change.position.x / width).coerceIn(0f, 1f); onSeek(last) },
+                    onDragEnd = { tocando = false; soltar(last) },
+                    onDragCancel = { tocando = false; soltar(last) },
+                    onDrag = { change, _ -> last = (change.position.x / size.width).coerceIn(0f, 1f); mover(last) },
                 )
             },
     ) {
-        width = size.width
         val hueco = 2.5.dp.toPx()
         val n = (size.width / (3.6.dp.toPx() + hueco)).toInt().coerceIn(16, 90)
         val barW = (size.width - hueco * (n - 1)) / n
@@ -279,8 +289,7 @@ private fun WaveSeekBar(progress: Float, peaks: FloatArray?, playing: Boolean, c
 @Composable
 fun NowPlayingScreen(vm: MusicViewModel, onBack: () -> Unit, onQueue: () -> Unit, onSound: () -> Unit = {}, bajar: @Composable (Song) -> Unit = {}) {
     val conColor by org.arviko.music.data.Settings.coloresPortada.collectAsState()
-    // Los colores de la portada van oscurecidos para que se lea encima: ahí la letra es clara aunque la app esté en modo claro.
-    SiempreOscuro(conColor) { ReproductorGrande(vm, onBack, onQueue, onSound, bajar) }
+    SiempreNegro(conColor) { ReproductorGrande(vm, onBack, onQueue, onSound, bajar) }
 }
 
 @Composable
@@ -322,14 +331,15 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
     }
     val peaks by produceState<FloatArray?>(null, song?.id) { value = null; value = song?.takeIf { !it.sinGuardar }?.let { org.arviko.music.data.Waveform.load(context, it) } }
     val latido = rememberLatido(state.isPlaying)
-    val vibracion = rememberVibracion(state.isPlaying)
+    val vibra by org.arviko.music.data.Settings.portadaVibra.collectAsState()
+    val vibracion = rememberVibracion(state.isPlaying && vibra)
     val desliz = remember { androidx.compose.animation.core.Animatable(0f) }
     var pasandoPortada by remember { mutableStateOf(false) }
     val idActual by androidx.compose.runtime.rememberUpdatedState(song?.id)
     val ambito = rememberCoroutineScope()
     var estreno by remember { mutableStateOf(false) }
     LaunchedEffect(song?.id) { if (song != null && state.isPlaying) { estreno = true; delay(1600); estreno = false } }
-    val total = state.durationMs.coerceAtLeast(1)
+    val total = (state.durationMs.takeIf { it > 0 } ?: song?.durationMs ?: 0L).coerceAtLeast(1)
     // La última lectura del reproductor pasa unas décimas del final y se veía «1:00» de «0:59».
     val shown = if (dragging) (dragValue * total).toLong() else position.coerceAtMost(total)
     val progress = (shown.toFloat() / total).coerceIn(0f, 1f)
@@ -448,7 +458,7 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
             Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 val estilo = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp)
                 TextoAjustado(formatDuration(shown), estilo, Modifier.weight(1f), suave)
-                TextoAjustado(formatDuration(state.durationMs), estilo, Modifier.weight(1f), suave, textAlign = TextAlign.End)
+                TextoAjustado(formatDuration(if (total > 1) total else 0), estilo, Modifier.weight(1f), suave, textAlign = TextAlign.End)
             }
         }
     }
@@ -464,7 +474,10 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
             Row(Modifier.fillMaxWidth().heightIn(min = 74.dp), horizontalArrangement = if (angosto) Arrangement.SpaceEvenly else Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 if (!angosto) BotonReproductor(Ico.Shuffle, if (state.shuffle) "Mezcla activada" else "Mezcla desactivada", if (state.shuffle) ArvikoBlueLight else claro, 22, Modifier.size(lado)) { vm.player.toggleShuffle() }
                 BotonReproductor(Ico.Prev, "Anterior", Fuerte, 27, Modifier.size(lado)) { vm.player.previous() }
-                PlayPauseButton(state.isPlaying, if (justo) 60 else 70, icono = 28) { vm.player.togglePlay() }
+                Box(Modifier.size(if (justo) 60.dp else 70.dp), contentAlignment = Alignment.Center) {
+                    PlayPauseButton(state.isPlaying, if (justo) 60 else 70, icono = 28) { vm.player.togglePlay() }
+                    if (state.cargando) AroDeCarga(if (justo) 70 else 80)
+                }
                 BotonReproductor(Ico.Next, "Siguiente", Fuerte, 27, Modifier.size(lado)) { vm.player.next() }
                 if (!angosto) repetir(Modifier.size(lado))
             }
@@ -552,7 +565,7 @@ private fun LyricsPanel(song: Song, conColor: Boolean, sonando: Boolean, positio
         val vista = androidx.compose.ui.platform.LocalView.current
         // Solo mientras suena: con la música en pausa y el teléfono olvidado se gastaría la batería.
         DisposableEffect(sonando) { vista.keepScreenOn = sonando; onDispose { vista.keepScreenOn = false } }
-        BarrasDelSistema(claras = LocalPaleta.current.clara, (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window)
+        BarrasDelSistema((androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window)
         Box(Modifier.fillMaxSize().background(Black)) {
         if (conColor) FondoDePortada(song, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(start = 24.dp, end = 12.dp, top = 8.dp)) {

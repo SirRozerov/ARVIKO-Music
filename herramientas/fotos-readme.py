@@ -5,21 +5,22 @@ from PIL import Image, ImageDraw
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DE, A = os.path.join(RAIZ, "app/build/capturas"), os.path.join(RAIZ, "docs/img")
-# Antes hay que sacar las capturas de colores: FONDO=Claro COLOR=Azul, FONDO=Claro COLOR=Verde y FONDO=Oscuro COLOR=Morado.
+# Antes hay que sacar las capturas de colores: FONDO=Oscuro con COLOR=Azul, COLOR=Verde y COLOR=Morado.
 PANTALLAS = {
-    "app-Claro-Azul-Inicio": "inicio",
+    "app-Oscuro-Azul-Inicio": "inicio",
     "app-reproductor": "reproductor",
     "app-letra": "letra",
-    "app-Claro-Verde-Pistas": "pistas",
-    "app-Claro-Verde-apariencia": "colores",
+    "app-Oscuro-Verde-Pistas": "pistas",
+    "app-Oscuro-Verde-apariencia": "colores",
     "app-Oscuro-Morado-Listas": "listas",
     "app-cola": "cola",
     "app-carro": "carro",
     "app-Oscuro-Morado-numeros": "numeros",
-    "app-Claro-Azul-descargas-llena": "descargas",
+    "app-Oscuro-Azul-descargas-llena": "descargas",
     "app-compartir": "compartir",
-    "app-Inicio": "inicio-negro",
 }
+# Estas salen de Waydroid (docs/capturas-videos): Robolectric no puede enseñar un video.
+VIDEOS = {"videos-lista": "videos", "reproductor": "video", "reels": "reels"}
 MASCOTA = {"Dancing": "baila", "Loading": "disco", "Searching": "busca", "Sleeping": "duerme", "Celebrate": "celebra"}
 
 
@@ -33,6 +34,10 @@ def redondear(im, radio):
 os.makedirs(A, exist_ok=True)
 for de, a in PANTALLAS.items():
     im = Image.open(f"{DE}/{de}.png").convert("RGB")
+    redondear(im.resize((600, round(im.height * 600 / im.width)), Image.LANCZOS), 44).save(f"{A}/{a}.png", optimize=True)
+
+for de, a in VIDEOS.items():
+    im = Image.open(f"{RAIZ}/docs/capturas-videos/{de}.png").convert("RGB")
     redondear(im.resize((600, round(im.height * 600 / im.width)), Image.LANCZOS), 44).save(f"{A}/{a}.png", optimize=True)
 
 w = Image.open(f"{DE}/widget.png").convert("RGB")

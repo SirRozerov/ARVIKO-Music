@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -22,7 +21,6 @@ import org.arviko.music.data.Settings
 
 @Immutable
 data class Paleta(
-    val clara: Boolean,
     val fondo: Color, val card: Color, val cardHigh: Color, val cardTop: Color, val barra: Color,
     val campo: Color, val campoEnDialogo: Color, val formulario: Color, val riel: Color, val tirador: Color, val borde: Color, val cristal: Color,
     val acento: Color, val acentoClaro: Color, val acentoSuave: Color, val acentoHondo: Color, val acentoBajo: Color, val segundo: Color,
@@ -48,7 +46,6 @@ internal fun acentoUsable(c: Color): Color = c.copy(alpha = 1f).hasta(Color.Whit
 private val AZUL = ColorPrincipal.Azul.color
 
 private val NEGRO = Paleta(
-    clara = false,
     // En pantallas AMOLED el negro son puntos apagados, por eso no puede ser «casi negro».
     fondo = Color(0xFF000000), card = Color(0xFF0C0F16), cardHigh = Color(0xFF121824), cardTop = Color(0xFF1D2636), barra = Color(0xFF10151F),
     campo = Color(0xFF141A26), campoEnDialogo = Color(0xFF222B3D), formulario = Color(0xFF0A0D14), riel = Color(0xFF28303F), tirador = Color(0xFF39435A), borde = Color(0xFF2C384F), cristal = Color(0xFF0B1220),
@@ -64,27 +61,12 @@ private val OSCURO = NEGRO.copy(
     acentoHondo = Color(0xFF14305C), textoSuave = Color(0xFFA5B1CD), iconoTenue = Color(0xFF93A0C0), textoVacio = Color(0xFF8E9BBC),
 )
 
-private val CLARO = Paleta(
-    clara = true,
-    fondo = Color(0xFFF3F6FC), card = Color(0xFFFFFFFF), cardHigh = Color(0xFFFFFFFF), cardTop = Color(0xFFDDE5F2), barra = Color(0xFFFFFFFF),
-    campo = Color(0xFFE6ECF6), campoEnDialogo = Color(0xFFE9EEF7), formulario = Color(0xFFF3F6FC), riel = Color(0xFFCDD7E8), tirador = Color(0xFFB4C0D5), borde = Color(0xFFBECADD), cristal = Color(0xFFF3F6FC),
-    acento = AZUL, acentoClaro = AZUL, acentoSuave = Color(0xFF0A5BD6), acentoHondo = Color(0xFFDCE9FF), acentoBajo = Color(0xFF0A5BD6), segundo = Color(0xFF007C8F),
-    texto = Color(0xFF111827), textoSuave = Color(0xFF56627C), textoVacio = Color(0xFF66728D), textoBoton = Color(0xFF26334D), fuerte = Color(0xFF111827), icono = Color(0xFF3A4761), iconoTenue = Color(0xFF6B7894),
-    oro = Color(0xFF8F6200), rojo = Color(0xFFC42B2B), avisoFondo = Color(0xFFFFF0C9), avisoTexto = Color(0xFF634400),
-    contenedor = Color(0xFFDCE9FF), sobreAcento = Color.White, sobreContenedor = Color(0xFF06214F),
-)
-
 internal fun paletaDe(fondo: Fondo, principal: Color): Paleta {
-    val base = when (fondo) { Fondo.Negro -> NEGRO; Fondo.Oscuro -> OSCURO; Fondo.Claro -> CLARO }
+    val base = when (fondo) { Fondo.Negro -> NEGRO; Fondo.Oscuro -> OSCURO }
     // El azul ARVIKO lleva sus tonos puestos a mano; los demás se calculan.
     if (principal == AZUL) return base
     val a = acentoUsable(principal)
     val bajo = lerp(a, Color.Black, 0.16f)
-    if (base.clara) {
-        val hondo = lerp(Color.White, a, 0.16f)
-        val suave = a.hasta(Color.Black, hondo, 4.6f)
-        return base.copy(acento = a, acentoClaro = a, acentoSuave = suave, acentoHondo = hondo, acentoBajo = bajo, segundo = suave, contenedor = hondo, sobreContenedor = lerp(a, Color.Black, 0.65f))
-    }
     val hondo = lerp(base.fondo, a, 0.24f)
     val suave = lerp(a, Color.White, 0.42f).hasta(Color.White, hondo, 5.5f)
     return base.copy(
@@ -93,15 +75,15 @@ internal fun paletaDe(fondo: Fondo, principal: Color): Paleta {
     )
 }
 
-internal fun esquemaDe(p: Paleta): ColorScheme = (if (p.clara) lightColorScheme() else darkColorScheme()).copy(
+internal fun esquemaDe(p: Paleta): ColorScheme = darkColorScheme().copy(
     primary = p.acentoSuave, onPrimary = p.sobreAcento, primaryContainer = p.contenedor, onPrimaryContainer = p.sobreContenedor,
-    secondary = p.segundo, onSecondary = if (p.clara) Color.White else Color(0xFF00302C), secondaryContainer = p.acentoBajo, onSecondaryContainer = Color.White,
-    tertiary = p.oro, onTertiary = if (p.clara) Color.White else Color(0xFF3A2600),
+    secondary = p.segundo, onSecondary = Color(0xFF00302C), secondaryContainer = p.acentoBajo, onSecondaryContainer = Color.White,
+    tertiary = p.oro, onTertiary = Color(0xFF3A2600),
     background = p.fondo, onBackground = p.texto, surface = p.fondo, onSurface = p.texto, surfaceVariant = p.cardTop, onSurfaceVariant = p.textoSuave, surfaceTint = p.acentoSuave,
     surfaceContainerLowest = p.fondo, surfaceContainerLow = lerp(p.fondo, p.card, 0.6f), surfaceContainer = p.card, surfaceContainerHigh = p.cardHigh, surfaceContainerHighest = p.cardTop,
     outline = p.borde, outlineVariant = p.cardTop,
-    error = p.rojo, onError = if (p.clara) Color.White else Color(0xFF3A0000),
-    errorContainer = if (p.clara) Color(0xFFFFDAD6) else Color(0xFF4A1620), onErrorContainer = if (p.clara) Color(0xFF410002) else Color(0xFFFFDAD6),
+    error = p.rojo, onError = Color(0xFF3A0000),
+    errorContainer = Color(0xFF4A1620), onErrorContainer = Color(0xFFFFDAD6),
 )
 
 /** Android da los colores del fondo desde la 8.1; en la 8.0 no hay de dónde tomarlos. */
@@ -151,7 +133,6 @@ val TextMain: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.
 val TextSoft: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.textoSuave
 val TextoVacio: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.textoVacio
 val TextoBoton: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.textoBoton
-/** Blanco sobre oscuro, casi negro sobre claro. Encima del color principal va siempre Color.White. */
 val Fuerte: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.fuerte
 val IconoClaro: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.icono
 val TenueIcono: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.iconoTenue

@@ -1,5 +1,31 @@
 # Cambios
 
+## 0.11.0
+
+- Videos: botón en Inicio con los videos del teléfono, cuánto llevas visto de cada uno y un reproductor que sigue donde lo dejaste.
+- Videos: buscar, ordenar, ver por carpetas, «Seguir viendo», seleccionar varios, compartir, cambiar nombre, borrar, detalles y marcar como visto.
+- Videos: portada para seguir donde ibas, pestaña de Reels para los videos verticales, siempre del más nuevo al más viejo, y carpetas en cuadros que se distinguen de un vistazo.
+- Videos: ARVIKO te acompaña con claqueta y palomitas, y su barra de volumen sirve también en los videos, con más de 100.
+- La ventana flotante sigue sonando mientras juegas o usas otra app, y se pausa si te llaman.
+- El video ya no se cierra cuando el teléfono pasa solo a modo oscuro.
+- Videos: «Guardar como música» saca el sonido de un video, o de varios, y lo pone con tus canciones, sin internet.
+- Reels: la parte de abajo es más oscura, para que el tiempo y los botones se lean con videos muy claros.
+- Escuchar sin descargar: al adelantar una canción de un canal ya no vuelve al principio, va al punto que elijas aunque esa parte no haya bajado, y un aro avisa de que está cargando.
+- Los MP3 que no traen su tabla de saltos también se pueden adelantar.
+- Videos sin fecha: ya no salen como «31 dic 1969». Si el teléfono sabe otra fecha del video, sale esa; si no, no sale ninguna.
+- Reels por carpetas: arriba eliges verlos todos seguidos o por la carpeta de donde vienen, y al deslizar no sales de ella. Se recuerda lo que elijas.
+- Reels: cada uno se repite solo hasta que deslizas al siguiente, y los botones salen solo al tocar la pantalla.
+- Series: debajo del video salen primero los capítulos siguientes, en orden, y hay un buscador en la carpeta. Al terminar uno, el siguiente empieza solo tras una cuenta atrás que se puede cancelar.
+- Subtítulos: se cargan solos si tienen el mismo nombre que el video, y se puede cambiar su tamaño.
+- Botón «+85 s» en los videos acostados, para saltar la entrada de una serie. Los de 10 segundos siguen igual.
+- Apariencia: «La portada vibra con la música» se puede apagar para que la portada se quede quieta.
+- Tocar «Seguir donde lo dejaste» abre el reproductor sin empezar a sonar; para seguir está el botón de reproducir.
+- La app ya no tiene modo claro: solo oscuro y negro, aunque el teléfono esté en claro.
+- Descargas: los canales vuelven a abrir después de cerrar la app, «Probar otra vez» funciona y los avisos dicen qué pasó de verdad.
+- Descargas: un indicador dice si Telegram está conectado, conectando, sin conexión o con la sesión cerrada.
+- Canales: las canciones que ves o escuchas desde la app cuentan como visita en el canal, igual que en Telegram.
+- Reproductor de video: repetir, ventana flotante, temporizador, retraso de subtítulos, deslizar de lado para avanzar y «Abrir con». Al tocar el botón de inicio, el video sigue en una ventana flotante.
+
 ## 0.10.1
 
 - Añadir canciones desde dentro de una lista, ordenar canciones y listas arrastrando, y aviso de repetidas.

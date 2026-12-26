@@ -54,7 +54,7 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
     Column {
         BackHeader("Ajustes", onBack)
         LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            item { SettingsRow(Ico.Palette, "Apariencia", "Fondo claro u oscuro, color principal, modo cristal y teléfono lento") { onOpen(Dest.Apariencia) } }
+            item { SettingsRow(Ico.Palette, "Apariencia", "Fondo negro u oscuro, color principal, modo cristal y teléfono lento") { onOpen(Dest.Apariencia) } }
             item {
                 SeccionPlegable("Biblioteca", Ico.Note, abierta == "Biblioteca", { alternar("Biblioteca") }) {
                     SettingsSwitch(Ico.Clock, "Ocultar audios cortos", "Quita tonos y notificaciones de la biblioteca", hideShort) { Settings.setHideShort(it); vm.refresh() }
@@ -149,7 +149,7 @@ fun Interruptor(encendido: Boolean, nombre: String? = null, alCambiar: (Boolean)
     val quieta = sinAnimaciones()
     val paso by animateFloatAsState(if (encendido) 1f else 0f, if (quieta) snap() else spring(0.6f, 520f), label = "interruptor")
     val fondo by animateColorAsState(if (encendido) ArvikoBlue else Riel, tween(if (quieta) 0 else 200), label = "fondo")
-    val apagado = if (LocalPaleta.current.clara) Color.White else IconoClaro
+    val apagado = IconoClaro
     Box(
         Modifier.toggleable(encendido, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = alCambiar)
             .then(if (nombre != null) Modifier.semantics { contentDescription = nombre } else Modifier).size(width = 48.dp, height = 48.dp),

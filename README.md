@@ -36,12 +36,12 @@ anuncios y **todo se queda en tu teléfono**.
 ## Capturas
 
 <div align="center">
-<img src="docs/img/inicio.png" width="200" alt="Inicio en modo claro, con mezclas, escuchado recientemente y destacadas de la semana">
+<img src="docs/img/inicio.png" width="200" alt="Inicio, con el botón de Videos, mezclas, escuchado recientemente y destacadas de la semana">
 <img src="docs/img/reproductor.png" width="200" alt="Reproductor con los colores de la portada y ARVIKO cantando con su micrófono">
 <img src="docs/img/letra.png" width="200" alt="Letra que avanza con la canción">
-<img src="docs/img/pistas.png" width="200" alt="Todas las canciones con su portada, en modo claro y verde">
+<img src="docs/img/pistas.png" width="200" alt="Todas las canciones con su portada, en oscuro y verde">
 
-<img src="docs/img/colores.png" width="200" alt="Fondo negro, oscuro o claro y diez colores para elegir">
+<img src="docs/img/colores.png" width="200" alt="Fondo negro u oscuro y diez colores para elegir">
 <img src="docs/img/listas.png" width="200" alt="Favoritos, historial, tus listas y las que se hacen solas, en oscuro y morado">
 <img src="docs/img/cola.png" width="200" alt="La Cola con el orden en que van a sonar y el botón para guardarla como lista">
 <img src="docs/img/carro.png" width="200" alt="Modo carro con botones muy grandes">
@@ -49,10 +49,13 @@ anuncios y **todo se queda en tu teléfono**.
 <img src="docs/img/numeros.png" width="200" alt="Lo más escuchado de la semana y los logros">
 <img src="docs/img/descargas.png" width="200" alt="Canciones nuevas de canales y grupos de Telegram">
 <img src="docs/img/compartir.png" width="200" alt="Una imagen con la portada y las líneas de la letra que elijas">
-<img src="docs/img/inicio-negro.png" width="200" alt="Inicio con el fondo negro puro">
+<img src="docs/img/videos.png" width="200" alt="Los videos del teléfono, con el último que dejaste a medias arriba">
 
-<sub>Inicio · Reproductor · Letra · Pistas · Tus colores · Listas · Cola · Modo carro · Tus números · Descargas · Compartir canción · Inicio, en negro.<br>
-<b>Imágenes ilustrativas</b>: las canciones, los artistas, las portadas, las letras y los canales son inventados.</sub>
+<img src="docs/img/video.png" width="200" alt="Un video con sus botones debajo y los demás de la carpeta">
+<img src="docs/img/reels.png" width="200" alt="Los videos verticales en su pestaña de Reels">
+
+<sub>Inicio · Reproductor · Letra · Pistas · Tus colores · Listas · Cola · Modo carro · Tus números · Descargas · Compartir canción · Videos · Reproductor de video · Reels.<br>
+<b>Imágenes ilustrativas</b>: las canciones, los artistas, las portadas, las letras, los canales y los videos son inventados.</sub>
 </div>
 
 ## Conoce a ARVIKO
@@ -132,9 +135,24 @@ Entras con tu propia cuenta.
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**🎬 Tus videos**<br>
+Por carpetas, con Reels, subtítulos y ventana flotante. Sigue donde lo dejaste y pasa solo al
+siguiente capítulo.
+
+</td>
+<td valign="top">
+
+**💾 El sonido de un video**<br>
+«Guardar como música» lo saca y lo pone con tus canciones, sin internet.
+
+</td>
+</tr>
 </table>
 
-También trae modo claro, oscuro o negro con diez colores, un widget para la pantalla de inicio,
+También trae fondo oscuro o negro con diez colores, un widget para la pantalla de inicio,
 la opción de abrir audios desde tus archivos o WhatsApp, colores que salen de cada portada,
 un editor de título, artista y portada, audios largos que siguen por donde los dejaste y una copia
 de seguridad de tus listas, favoritas y números.
@@ -183,6 +201,7 @@ instalar una actualización encima si la firma no coincide.
 | Permiso | Para qué |
 |---|---|
 | **Música y audio** | Encontrar las canciones de tu teléfono. |
+| **Videos** | Solo si entras en Videos: verlos o guardar su sonido como música. |
 | **Notificaciones** | Los controles de reproducción y el avance de las descargas. |
 | **Ajustes del sistema** | Solo si eliges «Usar como tono de llamada». |
 | **Internet** | Letras, Telegram, pasar canciones por Wi-Fi y el aviso de versión nueva. Para oír tu música no hace falta. |

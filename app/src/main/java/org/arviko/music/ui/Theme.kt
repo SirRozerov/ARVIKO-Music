@@ -72,7 +72,6 @@ fun ArvikoTheme(paleta: Paleta = paletaElegida(), content: @Composable () -> Uni
     ConPaleta(paleta) { Surface(color = Black, contentColor = TextMain, content = content) }
 }
 
-/** Cambia los colores de una parte de la pantalla: el reproductor con los colores de la portada es oscuro también en modo claro. */
 @Composable
 fun ConPaleta(paleta: Paleta, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPaleta provides paleta, LocalContentColor provides paleta.texto) {
@@ -81,16 +80,16 @@ fun ConPaleta(paleta: Paleta, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun SiempreOscuro(activo: Boolean = true, content: @Composable () -> Unit) {
+fun SiempreNegro(activo: Boolean = true, content: @Composable () -> Unit) {
     val acento = acentoElegido()
     ConPaleta(if (activo) remember(acento) { paletaDe(Fondo.Negro, acento) } else LocalPaleta.current, content)
 }
 
-/** Los iconos de la hora y la batería: oscuros sobre fondo claro y claros sobre oscuro. */
+/** Con el teléfono en modo claro, los iconos de la hora y la batería saldrían oscuros y no se verían sobre el negro. */
 @Composable
-fun BarrasDelSistema(claras: Boolean, ventana: android.view.Window?) {
+fun BarrasDelSistema(ventana: android.view.Window?) {
     val vista = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {
-        if (ventana != null) androidx.core.view.WindowInsetsControllerCompat(ventana, vista).run { isAppearanceLightStatusBars = claras; isAppearanceLightNavigationBars = claras }
+        if (ventana != null) androidx.core.view.WindowInsetsControllerCompat(ventana, vista).run { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
     }
 }

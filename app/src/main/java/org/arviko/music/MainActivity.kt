@@ -128,8 +128,7 @@ private fun Root(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewM
         val mirar = if (!deFondo) null else ambito.launch(kotlinx.coroutines.Dispatchers.IO) { colorDelFondoDePantalla(context)?.let { org.arviko.music.data.Settings.setAcentoVisto(it.toArgb()) } }
         onStopOrDispose { mirar?.cancel() }
     }
-    val conColor by org.arviko.music.data.Settings.coloresPortada.collectAsState()
-    BarrasDelSistema(claras = LocalPaleta.current.clara && !vm.modoCarro && !(vm.reproductorAbierto && conColor), (context as? android.app.Activity)?.window)
+    BarrasDelSistema((context as? android.app.Activity)?.window)
     var bienvenida by rememberSaveable { mutableStateOf(!granted) }
     val yaPermitido = remember { granted }
     // Con el permiso dado de antes ya lee la música el arranque; leerla dos veces hacía más lento abrir la app.
@@ -257,6 +256,7 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                     is Dest.Resumen -> ResumenScreen(vm, d.periodo, { open(Dest.Logros) }, volver)
                     Dest.Logros -> LogrosScreen(vm, volver)
                     Dest.Licencias -> LicenciasScreen(volver)
+                    Dest.Videos -> org.arviko.music.video.VideosScreen(volver)
                     is Dest.ListaRecibida -> ListaRecibidaScreen(vm, d.lista, open, volver)
                     Dest.Settings -> SettingsScreen(vm, open, onSleep = { sleeping = true }, onBack = volver)
                     Dest.Telegram -> TelegramScreen(tvm, { open(Dest.TelegramChat(it.id, it.titulo)) }, volver)
@@ -290,9 +290,17 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
         val pendiente = remember(songs, sinCola, history.firstOrNull()) {
             if (!sinCola) null else org.arviko.music.player.UltimaCola(appContext).recuperar(vm.songMap())?.let { it.canciones[it.indice] } ?: history.firstOrNull()
         }
+        // Se espera a que la cola esté puesta: abierto antes, el reproductor diría un momento «Nada sonando».
+        var porAbrir by remember { mutableStateOf(false) }
+        LaunchedEffect(porAbrir, sinCola) {
+            if (!porAbrir) return@LaunchedEffect
+            if (sinCola) kotlinx.coroutines.delay(1_500)
+            vm.reproductorAbierto = true
+            porAbrir = false
+        }
         val mini: @Composable (Modifier) -> Unit = { m ->
             AnimatedVisibility(!sinCola || pendiente != null, m, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                MiniPlayer(vm, pendiente, alSeguir = { salto -> vm.player.reanudar(history, salto) }, onOpen = { vm.reproductorAbierto = true }, bajar = { BajarLaQueSuena(tvm, it, chico = true) })
+                MiniPlayer(vm, pendiente, alSeguir = { salto -> vm.player.reanudar(history, salto) }, onOpen = { if (sinCola) vm.player.preparar(history); porAbrir = true }, bajar = { BajarLaQueSuena(tvm, it, chico = true) })
             }
         }
         val pestanas: @Composable (Modifier) -> Unit = { m ->

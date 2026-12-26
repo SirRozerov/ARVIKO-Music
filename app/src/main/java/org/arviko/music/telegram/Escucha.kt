@@ -47,6 +47,9 @@ object SinGuardar {
     private const val ESQUEMA = "arviko-escucha"
 }
 
+/** Un MP3 sin tabla de saltos volvía al principio al adelantarlo: así se calcula el punto por su tamaño. */
+fun lectoresDeAudio() = androidx.media3.extractor.DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+
 /** Baja a trozos lo que se está escuchando y borra lo viejo, para gastar pocos datos y poco espacio. */
 class ArchivosDeEscucha(private val puerto: Puerto, private val cambios: Flow<TdApi.File>, private val esperaMaxMs: Long = 15_000, private val hayRed: () -> Boolean = { true }, private val puedeBajar: () -> Boolean) {
     class Trozo(val ruta: String, val bytes: Long, val entero: Boolean)

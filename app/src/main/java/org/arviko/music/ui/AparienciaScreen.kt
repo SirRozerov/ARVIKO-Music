@@ -41,6 +41,7 @@ fun AparienciaScreen(vm: MusicViewModel, onBack: () -> Unit) {
     val deFondo by Settings.acentoDelFondo.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val color by Settings.coloresPortada.collectAsState()
+    val vibra by Settings.portadaVibra.collectAsState()
     val cristal by Settings.cristal.collectAsState()
     val lento by Settings.oldPhone.collectAsState()
     val ligeras by Settings.lowCovers.collectAsState()
@@ -73,6 +74,7 @@ fun AparienciaScreen(vm: MusicViewModel, onBack: () -> Unit) {
                 }
             }
             item { SettingsSwitch(null, "Color de la portada", "El reproductor toma los colores de la canción. Apagado, usa el fondo que elegiste.", color) { Settings.setColoresPortada(it) } }
+            item { SettingsSwitch(null, "La portada vibra con la música", "La portada se mueve al ritmo de la canción. Apagado, se queda quieta.", vibra) { Settings.setPortadaVibra(it) } }
             item { SettingsSwitch(null, "Modo cristal", "Las barras y las ventanas dejan ver lo que hay detrás. Gasta un poco más de batería.", cristal) { Settings.setCristal(it) } }
             item { SettingsSwitch(null, "Teléfono lento", "Quita animaciones y desenfoques para que todo vaya fluido.", lento) { Settings.setOldPhone(it); if (it) Settings.setLowCovers(true) } }
             item { SettingsSwitch(null, "Portadas ligeras", "Carga portadas más pequeñas: menos memoria y más rápido.", ligeras) { Settings.setLowCovers(it) } }
@@ -121,7 +123,7 @@ private fun RowScope.TelefonoMini(contenido: @Composable BoxScope.() -> Unit) =
 private fun Raya(ancho: Dp, alto: Dp, color: Color, modifier: Modifier = Modifier) = Box(modifier.size(ancho, alto).background(color, CircleShape))
 
 @Composable
-private fun RowScope.MiniReproductor(song: Song?, conColor: Boolean) = TelefonoMini { SiempreOscuro(conColor) {
+private fun RowScope.MiniReproductor(song: Song?, conColor: Boolean) = TelefonoMini { SiempreNegro(conColor) {
     val alfa by animateFloatAsState(if (conColor) 1f else 0f, tween(if (sinAnimaciones()) 0 else 500), label = "color")
     FondoDePortada(song, Modifier.matchParentSize().graphicsLayer { alpha = alfa })
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 24.dp)) {

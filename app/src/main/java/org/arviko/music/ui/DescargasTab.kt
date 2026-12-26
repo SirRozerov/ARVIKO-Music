@@ -43,6 +43,8 @@ fun DescargasTab(vm: TelegramViewModel, onOpen: (Dest) -> Unit) {
     val nuevasPorChat = remember(novedades, ya) { novedades.associate { c -> c.resultado.chatId to c.resultado.audios.count { claveDe(it) !in ya } } }
     val nuevas = nuevasPorChat.values.sum()
     val hayCuenta = remember(fichas) { vm.hayCuenta }
+    val conexion by remember(vm, hayCuenta) { vm.conexion() }.collectAsState(Conexion.Conectando.takeIf { hayCuenta })
+    val alLado = anchoUtil() >= 385f
     LaunchedEffect(Unit) { vm.mostrarElegidos() }
 
     Descargador(vm) { pedir ->
@@ -50,9 +52,11 @@ fun DescargasTab(vm: TelegramViewModel, onOpen: (Dest) -> Unit) {
             item {
                 Column(Modifier.sinMargen(8.dp)) {
                     Cabecera("Descargas") {
+                        if (alLado) conexion?.let { EstadoTelegram(it, Modifier.padding(end = 4.dp)) }
                         if (hayCuenta) BotonCabecera(Ico.Repeat, "Revisar ahora") { vm.revisarAhora() }
                         BotonCabecera(Ico.Settings, "Ajustes") { onOpen(Dest.Settings) }
                     }
+                    if (!alLado) conexion?.let { EstadoTelegram(it, Modifier.padding(start = 18.dp, bottom = 6.dp)) }
                     AvisoBanner(vm)
                 }
             }
@@ -80,6 +84,17 @@ fun DescargasTab(vm: TelegramViewModel, onOpen: (Dest) -> Unit) {
                 }
             }
         }
+    }
+}
+
+private val VerdeConectado = Color(0xFF4ADE9A)
+
+@Composable
+internal fun EstadoTelegram(c: Conexion, modifier: Modifier = Modifier) {
+    val color = when (c) { Conexion.Conectado -> VerdeConectado; Conexion.Conectando -> Oro; Conexion.SinConexion -> RojoAviso; Conexion.SesionCerrada -> TextSoft }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(7.dp).background(color, androidx.compose.foundation.shape.CircleShape))
+        Text(c.texto, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
     }
 }
 
