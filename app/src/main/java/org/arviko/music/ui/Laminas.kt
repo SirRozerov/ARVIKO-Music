@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import org.arviko.music.R
+import org.arviko.music.clip.TemaClip
 import org.arviko.music.data.Logro
 import org.arviko.music.data.Periodo
 import org.arviko.music.data.Resumen
@@ -30,16 +31,18 @@ import java.io.File
 private const val ESCALA = 3f
 private const val FIESTA = 5
 
+internal fun pincelInter(context: Context, tam: Float, peso: Int, color: Int, junta: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = runCatching { ResourcesCompat.getFont(context, R.font.inter) }.getOrNull()
+    fontVariationSettings = "'wght' $peso"
+    textSize = tam; this.color = color; letterSpacing = junta
+}
+
 /** Lienzo de 360x640 unidades, el tamaño de los bocetos, que sale en 1080x1920. */
 private class Lamina(private val context: Context) {
     val imagen: Bitmap = Bitmap.createBitmap((360 * ESCALA).toInt(), (640 * ESCALA).toInt(), Bitmap.Config.ARGB_8888)
     val lienzo = Canvas(imagen).apply { scale(ESCALA, ESCALA) }
 
-    fun pincel(tam: Float, peso: Int, color: Int, junta: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = runCatching { ResourcesCompat.getFont(context, R.font.inter) }.getOrNull()
-        fontVariationSettings = "'wght' $peso"
-        textSize = tam; this.color = color; letterSpacing = junta
-    }
+    fun pincel(tam: Float, peso: Int, color: Int, junta: Float = 0f) = pincelInter(context, tam, peso, color, junta)
 
     /** Escribe desde arriba ([y] es el borde superior) y devuelve dónde termina. */
     fun texto(t: String, x: Float, y: Float, ancho: Float, p: TextPaint, lineas: Int = 1, espacio: Float = 1.15f): Float {
@@ -89,27 +92,30 @@ private class Lamina(private val context: Context) {
 private const val BLANCO = Color.WHITE
 private const val SUAVE = 0xFF98A5C4.toInt()
 
-/** Imagen de una canción para mandar a los amigos: portada grande, fondo con sus colores y, si se eligió, un pedacito de letra. */
-fun laminaDeCancion(context: Context, song: Song, portada: Bitmap?, letra: List<String>): Bitmap {
+/** Imagen de una canción para mandar a los amigos: portada grande y, si se eligió, un pedacito de letra. El fondo sale de la portada o, con un aspecto puesto, de sus colores. */
+fun laminaDeCancion(context: Context, song: Song, portada: Bitmap?, letra: List<String>, tema: TemaClip = TemaClip.DePortada): Bitmap {
     // Una portada en memoria gráfica no se puede pintar en un lienzo normal.
     val foto = portada?.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
     val l = Lamina(context)
-    l.lienzo.drawColor(Color.BLACK)
-    if (foto == null) l.lienzo.drawColor(0xFF0A3A8C.toInt())
-    else l.lienzo.drawBitmap(manchaDe(foto), null, RectF(-160f, -20f, 520f, 660f), Paint(Paint.FILTER_BITMAP_FLAG))
-    l.lienzo.drawRect(0f, 0f, 360f, 640f, Paint().apply { shader = LinearGradient(0f, 0f, 0f, 640f, intArrayOf(0x2E000000, 0x4D000000, 0xA8000000.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP) })
+    if (tema.fondo != null) l.lienzo.drawRect(0f, 0f, 360f, 640f, Paint().apply { shader = LinearGradient(0f, 0f, 0f, 640f, tema.fondo.first, tema.fondo.second, Shader.TileMode.CLAMP) })
+    else {
+        l.lienzo.drawColor(Color.BLACK)
+        if (foto == null) l.lienzo.drawColor(0xFF0A3A8C.toInt())
+        else l.lienzo.drawBitmap(manchaDe(foto), null, RectF(-160f, -20f, 520f, 660f), Paint(Paint.FILTER_BITMAP_FLAG))
+        l.lienzo.drawRect(0f, 0f, 360f, 640f, Paint().apply { shader = LinearGradient(0f, 0f, 0f, 640f, intArrayOf(0x2E000000, 0x4D000000, 0xA8000000.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP) })
+    }
     l.lienzo.drawRoundRect(RectF(42f, 118f, 318f, 398f), 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x73000000; maskFilter = BlurMaskFilter(26f, BlurMaskFilter.Blur.NORMAL) })
     l.portada(foto, 36f, 95f, 288f, 18f)
     l.arvikoDePie(46f, 97f, 88f)
     val conLetra = letra.isNotEmpty()
-    var y = l.texto(song.title, 36f, 406f, 288f, l.pincel(if (song.title.length > 26) 23f else 28f, 750, BLANCO, -0.025f), lineas = 2, espacio = 1.02f)
-    y = l.texto(song.artist, 36f, y + 6f, 288f, l.pincel(16f, 450, 0xFFE3E9F8.toInt()))
+    var y = l.texto(song.title, 36f, 406f, 288f, l.pincel(if (song.title.length > 26) 23f else 28f, 750, tema.texto, -0.025f), lineas = 2, espacio = 1.02f)
+    y = l.texto(song.artist, 36f, y + 6f, 288f, l.pincel(16f, 450, tema.suave))
     if (conLetra) {
         val sitio = 578f - (y + 16f)
-        l.texto(letra.joinToString("\n"), 36f, y + 16f, 288f, l.pincel(15f, 500, BLANCO), lineas = (sitio / 21f).toInt().coerceIn(1, 5), espacio = 1.2f)
+        l.texto(letra.joinToString("\n"), 36f, y + 16f, 288f, l.pincel(15f, 500, tema.texto), lineas = (sitio / 21f).toInt().coerceIn(1, 5), espacio = 1.2f)
     }
-    l.texto("ARVIKO Music", 36f, 589f, 200f, l.pincel(14f, 650, BLANCO))
-    val dura = formatDuration(song.durationMs); val fina = l.pincel(14f, 500, 0xFFD5DDF0.toInt())
+    l.texto("ARVIKO Music", 36f, 589f, 200f, l.pincel(14f, 650, tema.texto))
+    val dura = formatDuration(song.durationMs); val fina = l.pincel(14f, 500, if (tema.fondo == null) 0xFFD5DDF0.toInt() else tema.suave)
     l.texto(dura, 324f - fina.measureText(dura), 589f, 80f, fina)
     return l.imagen
 }
@@ -197,8 +203,13 @@ fun compartirLamina(context: Context, imagen: Bitmap, nombre: String, texto: Str
     val carpeta = File(context.cacheDir, "compartir").apply { mkdirs() }
     val archivo = File(carpeta, "$nombre.png")
     archivo.outputStream().use { imagen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    compartirArchivo(context, archivo, "image/png", texto)
+}
+
+/** [archivo] tiene que estar en la carpeta «compartir» de la caché: es la única que las otras apps pueden leer. */
+fun compartirArchivo(context: Context, archivo: File, mime: String, texto: String? = null) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.compartir", archivo)
-    val enviar = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val enviar = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     if (texto != null) enviar.putExtra(Intent.EXTRA_TEXT, texto)
     // Sin esto la hoja de compartir de Android 10 o más no enseña la miniatura.
     enviar.clipData = android.content.ClipData.newRawUri(null, uri)

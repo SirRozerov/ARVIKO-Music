@@ -45,7 +45,8 @@ class Avances(context: Context) {
     fun de(v: Video): Avance? = prefs.getString(v.clave, null)?.split('|')?.let { p ->
         val posicion = p.getOrNull(0)?.toLongOrNull() ?: return null
         val duracion = p.getOrNull(1)?.toLongOrNull() ?: return null
-        avance(posicion, duracion, p.getOrNull(2)?.toLongOrNull() ?: 0)
+        // La 0.11.0 guardaba por dónde iba cada reel: esas posiciones viejas no deben salir en «Seguir viendo».
+        avance(posicion, duracion, p.getOrNull(2)?.toLongOrNull() ?: 0).takeIf { it.terminado || !v.esReel }
     }
 
     fun guardar(v: Video, posicion: Long, duracion: Long, cuando: Long = System.currentTimeMillis()) {

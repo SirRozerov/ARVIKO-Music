@@ -25,7 +25,7 @@ fun SoundScreen(onBack: () -> Unit) {
     val gains = Eq.gains(preset, custom)
 
     Column {
-        BackHeader("Sonido", onBack)
+        BackHeader("Sonido", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item { SettingsHeader("Ecualizador") }
             item {

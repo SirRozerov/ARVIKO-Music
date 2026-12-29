@@ -35,7 +35,8 @@ import org.arviko.music.data.Song
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AparienciaScreen(vm: MusicViewModel, onBack: () -> Unit) {
+fun AparienciaScreen(vm: MusicViewModel, onBack: () -> Unit, onTienda: () -> Unit = {}) {
+    val aspecto by org.arviko.music.data.Monedas.aspecto.collectAsState()
     val fondo by Settings.fondo.collectAsState()
     val principal by Settings.colorPrincipal.collectAsState()
     val deFondo by Settings.acentoDelFondo.collectAsState()
@@ -51,7 +52,7 @@ fun AparienciaScreen(vm: MusicViewModel, onBack: () -> Unit) {
     val muestra = remember(songs, estado.currentId) { (listOfNotNull(songs.firstOrNull { it.id == estado.currentId }) + songs).distinctBy { it.albumId to it.coverPath }.take(10) }
     val conMuestras = !ventanaBaja()
     Column {
-        BackHeader("Apariencia", onBack)
+        BackHeader("Apariencia", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (conMuestras) item {
                 Row(Modifier.fillMaxWidth().padding(bottom = 18.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
@@ -59,6 +60,8 @@ fun AparienciaScreen(vm: MusicViewModel, onBack: () -> Unit) {
                     MiniLista(muestra, cristal && !lento)
                 }
             }
+            item { SettingsRow(Ico.Tienda, "Tienda de iconos y aspectos", aspecto?.let { "Tienes puesto «${it.nombre}»" } ?: "Cámbiale la cara a la app con tus monedas", onTienda) }
+            aspecto?.let { item { AvisoRecuadro("El fondo y los colores de aquí abajo se guardan y vuelven cuando pongas el aspecto de siempre.", Modifier.padding(vertical = 6.dp)) } }
             item {
                 Bloque("Fondo") { Fondo.entries.forEach { f -> Pill(f.nombre, fondo == f) { Settings.setFondo(f) } } }
             }

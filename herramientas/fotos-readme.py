@@ -5,10 +5,10 @@ from PIL import Image, ImageDraw
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DE, A = os.path.join(RAIZ, "app/build/capturas"), os.path.join(RAIZ, "docs/img")
-# Antes hay que sacar las capturas de colores: FONDO=Oscuro con COLOR=Azul, COLOR=Verde y COLOR=Morado.
+# Antes hay que sacar las capturas de colores: FONDO=Oscuro con COLOR=Azul, COLOR=Verde y COLOR=Morado, TIENDA=1 con FONDO=Oscuro y COLOR=Azul, y ASPECTOS=1.
 PANTALLAS = {
     "app-Oscuro-Azul-Inicio": "inicio",
-    "app-reproductor": "reproductor",
+    "app-aspecto-null-reproductor": "reproductor",
     "app-letra": "letra",
     "app-Oscuro-Verde-Pistas": "pistas",
     "app-Oscuro-Verde-apariencia": "colores",
@@ -18,9 +18,12 @@ PANTALLAS = {
     "app-Oscuro-Morado-numeros": "numeros",
     "app-Oscuro-Azul-descargas-llena": "descargas",
     "app-compartir": "compartir",
+    "app-ajustar": "ajustar",
+    "app-Oscuro-Azul-tienda-iconos": "tienda",
+    "app-aspecto-Neon-reproductor": "aspecto",
 }
 # Estas salen de Waydroid (docs/capturas-videos): Robolectric no puede enseñar un video.
-VIDEOS = {"videos-lista": "videos", "reproductor": "video", "reels": "reels"}
+VIDEOS = {"videos-lista": "videos", "reproductor": "video", "reels": "reels", "compartir-video": "compartir-video"}
 MASCOTA = {"Dancing": "baila", "Loading": "disco", "Searching": "busca", "Sleeping": "duerme", "Celebrate": "celebra"}
 
 

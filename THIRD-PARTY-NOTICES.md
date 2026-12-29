@@ -8,6 +8,8 @@ y dentro de la app, en Ajustes → Acerca de.
 |---|---|---|---|
 | Solar Icon Set (480 Design) | Iconos, estilos Bold y Broken, pasados al formato de la app. Los de compartir, nube y carro son de ARVIKO | Creative Commons BY 4.0 | https://github.com/480-Design/Solar-Icon-Set |
 | Inter (The Inter Project Authors) | Letra de la app | SIL Open Font License 1.1 | https://github.com/rsms/inter |
+| Tilt Neon, New Rocker, Baloo 2, Oleo Script, VT323, Righteous, Limelight, Exo 2, Cinzel, Patrick Hand y Bangers | Títulos de los aspectos de la Tienda, recortadas y con otro nombre interno. Autores en `ofl-1.1-letras.txt` | SIL Open Font License 1.1 | https://github.com/google/fonts |
+| Chewy (Sideshow, Font Diner) | Títulos del aspecto Selva, recortada y con otro nombre interno | Apache License 2.0 | https://github.com/google/fonts |
 | AndroidX, Jetpack Compose y Media3 | Pantallas, reproductor y datos guardados | Apache License 2.0 | https://developer.android.com/jetpack |
 | Kotlin y kotlinx.coroutines | Lenguaje | Apache License 2.0 | https://kotlinlang.org |
 | Guava | Piezas que usa el reproductor | Apache License 2.0 | https://github.com/google/guava |

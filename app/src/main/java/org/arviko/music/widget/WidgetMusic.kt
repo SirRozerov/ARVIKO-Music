@@ -26,7 +26,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.asAndroidBitmap
-import org.arviko.music.MainActivity
+import org.arviko.music.PantallaPrincipal
 import org.arviko.music.R
 import org.arviko.music.ui.MascotMood
 import org.arviko.music.ui.fotograma
@@ -108,7 +108,7 @@ class WidgetMusic : AppWidgetProvider() {
             vistas.setInt(R.id.w_play, "setColorFilter", 0xFFE6E9FF.toInt())
             val portada = File(context.filesDir, "widget_portada.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
             vistas.setImageViewBitmap(R.id.w_portada, redondear(portada ?: mascota()))
-            vistas.setOnClickPendingIntent(R.id.w_raiz, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            vistas.setOnClickPendingIntent(R.id.w_raiz, PendingIntent.getActivity(context, 0, Intent(context, PantallaPrincipal::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             vistas.setOnClickPendingIntent(R.id.w_play, accion(context, ACCION_PLAY_PAUSA))
             vistas.setOnClickPendingIntent(R.id.w_prev, accion(context, ACCION_ANTERIOR))
             vistas.setOnClickPendingIntent(R.id.w_next, accion(context, ACCION_SIGUIENTE))

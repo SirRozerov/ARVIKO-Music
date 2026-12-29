@@ -131,7 +131,7 @@ class WidgetEstadoTest {
 
     @Test fun enUnaLlamadaLosBotonesNoTocanElVolumenDeLaMusica() {
         val am = app.getSystemService(android.media.AudioManager::class.java)
-        val pantalla = Robolectric.buildActivity(MainActivity::class.java).get()
+        val pantalla = Robolectric.buildActivity(PantallaPrincipal::class.java).get()
         val subir = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_VOLUME_UP)
         am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 5, 0)
         for (modo in listOf(android.media.AudioManager.MODE_IN_CALL, android.media.AudioManager.MODE_IN_COMMUNICATION)) {

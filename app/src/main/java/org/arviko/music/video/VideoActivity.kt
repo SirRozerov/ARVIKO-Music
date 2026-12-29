@@ -41,10 +41,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -132,8 +134,7 @@ class VideoActivity : ComponentActivity() {
     private var cuentaAtras: kotlinx.coroutines.Job? = null
     // Hasta que el video está listo la posición es 0: guardarla borraría por dónde iba.
     private var listo = false
-    // Un reel da vueltas solo: tras la primera ya está visto, y la posición de las siguientes le quitaría la marca.
-    private var vistoEntero = false
+    private var reelRehecho = false
     private var completa by mutableStateOf(false)
     // Hasta que sale el primer cuadro del video nuevo, la pantalla todavía enseña el anterior.
     private var primerCuadro by mutableStateOf(false)
@@ -207,7 +208,7 @@ class VideoActivity : ComponentActivity() {
         ultimoVideo = java.lang.ref.WeakReference(this)
         (application as App).player.pause()
         enFlotante = isInPictureInPictureMode
-        player = ExoPlayer.Builder(this, DibujantesDeVideo(this))
+        player = ExoPlayer.Builder(this, DibujantesDeVideo(this, senal))
             .setAudioAttributes(SONIDO_DE_VIDEO, cedeElSonido(enFlotante))
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -215,7 +216,7 @@ class VideoActivity : ComponentActivity() {
         androidx.core.content.ContextCompat.registerReceiver(this, botonesFlotantes, android.content.IntentFilter(ACCION_FLOTANTE).apply { addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         estado = estado.copy(puedeFlotar = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))
         if (savedInstanceState?.getBoolean(REPITE) == true) estado = estado.copy(repetir = true)
-        abrir(indice, sonar = savedInstanceState?.getBoolean(SONABA) ?: true, deCero = savedInstanceState == null && intent.getBooleanExtra(DESDE_CERO, false))
+        abrir(indice, sonar = savedInstanceState?.getBoolean(SONABA) ?: true, deCero = savedInstanceState == null && intent.getBooleanExtra(DESDE_CERO, false), alRehacer = savedInstanceState?.getLong(SITIO_DEL_REEL) ?: 0)
         lifecycleScope.launch { Volumen.extra.collect { amplificar() } }
         lifecycleScope.launch { (application as App).player.state.map { it.isPlaying }.distinctUntilChanged().collect { if (it && enFlotante) callarPorLaMusica() } }
         apertura = savedInstanceState?.getLong(APERTURA) ?: 0
@@ -286,7 +287,18 @@ class VideoActivity : ComponentActivity() {
         }
     }
 
+    private val senal = org.arviko.music.player.SenalDeAudio()
+    private var haySonido = false
+    private val miraMonedas = Runnable { contarMonedas() }
+
+    private fun contarMonedas() {
+        reloj.removeCallbacks(miraMonedas)
+        org.arviko.music.data.Monedas.seOye("video", org.arviko.music.player.oidoDe(this, player, player.volume, haySonido && senal.hay()))
+        if (player.isPlaying) reloj.postDelayed(miraMonedas, org.arviko.music.data.Monedas.CADA_MS)
+    }
+
     private val oyente = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) senal.alEmpezar(); contarMonedas() }
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) listo = true
             if (playbackState == Player.STATE_ENDED) { guardar(); pasarAlSiguiente() } else noPasar()
@@ -305,11 +317,10 @@ class VideoActivity : ComponentActivity() {
             publicar()
             ponerEnFlotante()
         }
-        override fun onVideoSizeChanged(videoSize: VideoSize) { tamano = videoSize; ponerRepeticion(); publicar(); ponerEnFlotante() }
+        override fun onVideoSizeChanged(videoSize: VideoSize) { tamano = videoSize; siEsReelDesdeElInicio(); ponerRepeticion(); publicar(); ponerEnFlotante() }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || !vertical()) return
             videos.getOrNull(indice)?.let { v -> (player.duration.takeIf { it != C.TIME_UNSET } ?: v.duracionMs).let { avances.guardar(v, it, it) } }
-            vistoEntero = true
         }
         override fun onRenderedFirstFrame() { primerCuadro = true }
         override fun onAudioSessionIdChanged(audioSessionId: Int) = amplificar()
@@ -317,6 +328,7 @@ class VideoActivity : ComponentActivity() {
         override fun onPlayerError(error: PlaybackException) { estado = estado.copy(error = motivoDeVideo(error.errorCode)); ponerEnFlotante() }
 
         override fun onTracksChanged(tracks: Tracks) {
+            haySonido = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
             elegirElCargado(tracks)
             fun muda(tipo: Int) = tracks.containsType(tipo) && !tracks.isTypeSupported(tipo)
             estado = estado.copy(
@@ -353,21 +365,21 @@ class VideoActivity : ComponentActivity() {
 
     private fun noPasar() { cuentaAtras?.cancel(); cuentaAtras = null; faltan = 0 }
 
-    private fun abrir(i: Int, sonar: Boolean = true, deCero: Boolean = false) {
+    private fun abrir(i: Int, sonar: Boolean = true, deCero: Boolean = false, alRehacer: Long = 0) {
         noPasar()
         ordenarPara(videos[i])
         listo = false
-        vistoEntero = false
         primerCuadro = false
         val v = videos[indice]
-        val desde = if (deCero) 0 else avances.de(v)?.arranque ?: 0
+        val desde = if (deCero) 0 else alRehacer.takeIf { it > 0 } ?: avances.de(v)?.arranque ?: 0
+        reelRehecho = alRehacer > 0
         subtitulo = null
         porElegir = null
         retraso = 0
         cues = emptyList()
         tamano = VideoSize.UNKNOWN
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !gustos.conSubtitulos).build()
-        estado = EstadoVideo(titulo = v.titulo, duracion = v.duracionMs, velocidad = estado.velocidad, bloqueado = estado.bloqueado, siguioEn = desde, repetir = estado.repetir, apagarEn = estado.apagarEn, puedeFlotar = estado.puedeFlotar, letra = estado.letra, propio = v.externa == null, fecha = fechaCorta(v.fechaSeg))
+        estado = EstadoVideo(titulo = v.titulo, duracion = v.duracionMs, velocidad = estado.velocidad, bloqueado = estado.bloqueado, siguioEn = if (alRehacer > 0) 0 else desde, repetir = estado.repetir, apagarEn = estado.apagarEn, puedeFlotar = estado.puedeFlotar, letra = estado.letra, propio = v.externa == null, fecha = fechaCorta(v.fechaSeg))
         ponerRepeticion()
         player.setMediaItem(MediaItem.fromUri(v.uri), desde)
         player.prepare()
@@ -383,6 +395,16 @@ class VideoActivity : ComponentActivity() {
 
     private fun vertical(): Boolean = medidas().let { (w, h) -> w > 0 && h > w }
 
+    // De un video de otra app, o con Android 8 y 9, no se sabe que es un reel hasta que se abre.
+    private fun siEsReelDesdeElInicio() {
+        if (!vertical() || reelRehecho) return
+        val v = videos.getOrNull(indice) ?: return
+        if (avances.de(v)?.terminado != false) return
+        avances.olvidar(listOf(v))
+        player.seekTo(0)
+        estado = estado.copy(siguioEn = 0)
+    }
+
     private fun ponerRepeticion() { player.repeatMode = if (estado.repetir || vertical()) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
 
     private fun cambiar(i: Int) {
@@ -392,7 +414,7 @@ class VideoActivity : ComponentActivity() {
     }
 
     private fun guardar() {
-        if (!listo || vistoEntero) return
+        if (!listo || vertical()) return
         val v = videos.getOrNull(indice) ?: return
         val dura = player.duration.takeIf { it != C.TIME_UNSET } ?: v.duracionMs
         avances.guardar(v, player.currentPosition, dura)
@@ -703,6 +725,7 @@ class VideoActivity : ComponentActivity() {
         borrando?.let { outState.putLong(BORRANDO, it.id) }
         outState.putLong(APERTURA, apertura)
         outState.putBoolean(SONABA, sonabaAlRehacer)
+        if (isChangingConfigurations && vertical()) outState.putLong(SITIO_DEL_REEL, player.currentPosition)
         outState.putBoolean(REPITE, estado.repetir)
     }
 
@@ -710,6 +733,8 @@ class VideoActivity : ComponentActivity() {
         // Al rehacerse la pantalla, la nueva cerraría a esta; Android las cuenta como la misma y el video se cerraba solo.
         if (ultimoVideo?.get() === this) ultimoVideo = null
         reloj.removeCallbacks(apagar)
+        reloj.removeCallbacks(miraMonedas)
+        if (::player.isInitialized) org.arviko.music.data.Monedas.seOye("video", org.arviko.music.data.Oido.Parado)
         if (::player.isInitialized) { unregisterReceiver(botonesFlotantes); realce.soltar(); player.release() }
         super.onDestroy()
     }
@@ -749,7 +774,6 @@ class VideoActivity : ComponentActivity() {
             val alto = constraints.maxHeight
             val (w, h) = medidas()
             val vertical = vertical()
-            // En un reel los botones salen solo al tocar, también al pasar a otro. Los de otras apps no se sabe que lo son hasta abrirlos.
             LaunchedEffect(vertical, videos.getOrNull(indice)?.id) { if (vertical) visibles = false }
             val forma = formaDe(vertical, ancho, alto, completa, enFlotante)
             val dePie = forma == Forma.DePie
@@ -798,7 +822,7 @@ class VideoActivity : ComponentActivity() {
                 detalles = { noPasar(); mirando = videos.getOrNull(indice) },
                 borrar = { videos.getOrNull(indice)?.let(::borrar) },
             )
-            val encima = visibles && !estado.bloqueado && estado.error == null
+            val encima = visibles && !vertical && !estado.bloqueado && estado.error == null
             val corrido = remember { Animatable(0f) }
 
             Column(Modifier.fillMaxSize()) {
@@ -811,21 +835,25 @@ class VideoActivity : ComponentActivity() {
                         if (!primerCuadro && v != null) Cubierta(v, vertical, ancho, altoZona)
                         Subtitulos(
                             cues, chicos = dePie || enFlotante, escala = if (enFlotante) 1f else estado.letra.escala, alLado = if (dePie && estado.conIntro) 80.dp else 16.dp,
-                            abajo = if (dePie || enFlotante) 10.dp else if (!encima) 24.dp else if (forma == Forma.Vertical) 270.dp else 112.dp,
+                            abajo = if (dePie || enFlotante) 10.dp else if (!encima) 24.dp else 112.dp,
                         )
                     }
                     if (faltan > 0 && enFlotante) siguienteCapitulo()?.let { SiguienteCapitulo(it.titulo, faltan, true, {}, {}) }
                     if (enFlotante) return@Box
                     if (vertical) Vecino(corrido, ancho, altoZona)
                     if (!estado.bloqueado) Box(
-                        Modifier.fillMaxSize().toquesDelVideo { visibles = !visibles; usando() }.then(if (vertical) Modifier.pasarReels(corrido) else Modifier.volumenYBrillo()).avanzarDeLado(),
+                        if (vertical) Modifier.fillMaxSize().accionesDelReel(estado, acciones, panel == null) { abrirPanel(Panel.Mas) }
+                            .toquesDelReel({ if (estado.error == null) acciones.pausar() }) { abrirPanel(Panel.Mas) }
+                            .pasarReels(corrido) { panel == null }.avanzarDeLado { panel == null }
+                        else Modifier.fillMaxSize().toquesDelVideo { visibles = !visibles; usando() }.volumenYBrillo().avanzarDeLado { true },
                     )
+                    if (vertical && !estado.sonando && !estado.bloqueado && estado.error == null) MarcaDePausa()
                     if (dePie) EsquinasDelVideo(acciones)
                     if (dePie && estado.conIntro && !estado.bloqueado && estado.error == null) BotonIntro(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp)) { saltar(INTRO_MS) }
                     if (dePie && faltan > 0) siguienteCapitulo()?.let { SiguienteCapitulo(it.titulo, faltan, false, { cambiar(indice + 1) }, ::noPasar) }
                     val aviso = indicador ?: estado.aviso.takeIf { estado.error == null }
                     if (dePie || !encima || indicador != null) aviso?.let { LetreroVideo(it) }
-                    if (estado.siguioEn > 0 && !estado.bloqueado && aviso == null && (!vertical || encima)) TextButton(
+                    if (estado.siguioEn > 0 && !estado.bloqueado && aviso == null && !vertical) TextButton(
                         acciones.desdeElPrincipio, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(top = 52.dp),
                         colors = ButtonDefaults.textButtonColors(containerColor = Color.Black.copy(alpha = 0.6f), contentColor = Color.White),
                     ) { Text("Sigues en ${tiempoVideo(estado.siguioEn)} · Ver desde el principio", textAlign = TextAlign.Center) }
@@ -844,11 +872,10 @@ class VideoActivity : ComponentActivity() {
                 if (dePie) PanelDePie(estado, { posicion }, acciones, abrirPanel, if (videos.size > 1) ({ CabeceraDeCarpeta() }) else null, busqueda != null) { enEstaCarpeta(guardarMusica) }
             }
             if (enFlotante) return@BoxWithConstraints
-            if (!dePie && encima) {
-                if (forma == Forma.Vertical) ControlesDeReel(estado, { posicion }, acciones, abrirPanel, usando) else ControlesEncima(estado, { posicion }, acciones, abrirPanel, usando)
-            } else if (vertical && estado.error == null) LineaFina(estado.duracion) { posicion }
+            if (!dePie && encima) ControlesEncima(estado, { posicion }, acciones, abrirPanel, usando)
+            else if (vertical && estado.error == null) LineaFina(estado.duracion) { posicion }
             if (!dePie && faltan > 0) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { siguienteCapitulo()?.let { SiguienteCapitulo(it.titulo, faltan, false, { cambiar(indice + 1) }, ::noPasar) } }
-            panel?.let { PanelDeOpciones(it, estado, acciones, ajusteReal.takeIf { forma == Forma.Vertical || (forma == Forma.Encima && !vertical) }, abrirPanel) }
+            panel?.let { PanelDeOpciones(it, estado, acciones, ajusteReal.takeIf { forma == Forma.Vertical || (forma == Forma.Encima && !vertical) }, { posicion }, abrirPanel) }
             BarraVolumen()
             // Encima de todo, también de la barra de volumen: bloqueado, nada se debe poder tocar.
             if (estado.bloqueado) {
@@ -947,11 +974,31 @@ class VideoActivity : ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun Modifier.toquesDelReel(alTocar: () -> Unit, alMantener: () -> Unit): Modifier {
+        val tocar by rememberUpdatedState(alTocar)
+        val mantener by rememberUpdatedState(alMantener)
+        val vibrar = LocalHapticFeedback.current
+        return pointerInput(Unit) {
+            detectTapGestures(
+                onTap = { tocar() },
+                onLongPress = { vibrar.performHapticFeedback(HapticFeedbackType.LongPress); mantener() },
+                onDoubleTap = { sitio ->
+                    when (zonaDe(sitio.x, size.width.toFloat())) {
+                        Zona.Atras -> saltar(-10_000)
+                        Zona.Adelante -> saltar(10_000)
+                        Zona.Centro -> Unit
+                    }
+                },
+            )
+        }
+    }
+
     // El borde de arriba y el de abajo son de Android: deslizar desde ahí saca sus barras.
     private fun lejosDelBorde(y: Float, alto: Int) = y > alto * 0.08f && y < alto * 0.92f
 
     @Composable
-    private fun Modifier.pasarReels(corrido: Animatable<Float, AnimationVector1D>): Modifier {
+    private fun Modifier.pasarReels(corrido: Animatable<Float, AnimationVector1D>, sePuede: () -> Boolean): Modifier {
         val ambito = rememberCoroutineScope()
         val quieta = sinAnimaciones()
         return pointerInput(quieta) {
@@ -971,7 +1018,7 @@ class VideoActivity : ComponentActivity() {
                 }
             }
             detectVerticalDragGestures(
-                onDragStart = { sitio -> vale = lejosDelBorde(sitio.y, size.height) && !corrido.isRunning; dedo = 0f; rapidez.resetTracking() },
+                onDragStart = { sitio -> vale = sePuede() && lejosDelBorde(sitio.y, size.height) && !corrido.isRunning; dedo = 0f; rapidez.resetTracking() },
                 onDragEnd = { soltar(rapidez.calculateVelocity().y) },
                 onDragCancel = { dedo = 0f; soltar(0f) },
             ) { cambio, dy ->
@@ -1010,14 +1057,14 @@ class VideoActivity : ComponentActivity() {
         }
     }
 
-    private fun Modifier.avanzarDeLado(): Modifier = pointerInput(Unit) {
+    private fun Modifier.avanzarDeLado(sePuede: () -> Boolean): Modifier = pointerInput(Unit) {
         var desde = 0L
         var andado = 0f
         var destino = -1L
         detectHorizontalDragGestures(
             onDragStart = { sitio ->
                 // Los bordes de los lados son del gesto «atrás» de Android.
-                destino = if (sitio.x > size.width * 0.07f && sitio.x < size.width * 0.93f && player.duration > 0) 0 else -1
+                destino = if (sePuede() && sitio.x > size.width * 0.07f && sitio.x < size.width * 0.93f && player.duration > 0) 0 else -1
                 desde = player.currentPosition
                 andado = 0f
             },
@@ -1038,6 +1085,7 @@ class VideoActivity : ComponentActivity() {
         private const val BORRANDO = "borrando"
         private const val APERTURA = "apertura"
         private const val SONABA = "sonaba"
+        private const val SITIO_DEL_REEL = "sitio_del_reel"
         private const val REPITE = "repite"
         private const val DESDE_CERO = "desde_cero"
 

@@ -168,7 +168,7 @@ fun PortadaMascota(size: Dp) {
 @Composable
 fun PortadaAzul(size: Dp) {
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ArvikoBlue, ArvikoBlueLight))), contentAlignment = Alignment.Center) {
-        Icon(Ico.Note, null, tint = Color.White, modifier = Modifier.size(size * 0.45f))
+        Icon(Ico.Note, null, tint = SobreBoton, modifier = Modifier.size(size * 0.45f))
     }
 }
 

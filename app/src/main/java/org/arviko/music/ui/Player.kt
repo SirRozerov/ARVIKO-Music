@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
@@ -194,17 +196,19 @@ fun EqBars(sonando: Boolean = true) {
 
 @Composable
 fun PlayPauseButton(playing: Boolean, size: Int, icono: Int = (size * 0.4f).toInt(), nombre: String? = null, onClick: () -> Unit) {
+    val paleta = LocalPaleta.current
+    val corre = corrimientoDelIcono(paleta.aspecto)
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val quieta = sinAnimaciones()
     val scale by animateFloatAsState(if (pressed && !quieta) 0.88f else 1f, spring(0.42f, 700f), label = "pressScale")
     Box(
-        Modifier.size(size.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).azulO(CircleShape)
+        Modifier.size(size.dp).graphicsLayer { scaleX = scale; scaleY = scale }.then(if (paleta.aspecto == null) Modifier.clip(CircleShape).azulO(CircleShape) else Modifier.fondoDePlay(paleta))
             .clickable(interactionSource = press, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(playing, transitionSpec = { (fadeIn(tween(160)) + scaleIn(initialScale = 0.6f)) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.6f)) }, label = "playPause") { p ->
-            Icon(if (p) Ico.Pause else Ico.Play, nombre ?: if (p) "Pausar" else "Reproducir", tint = Color.White, modifier = Modifier.size(icono.dp))
+        AnimatedContent(playing, Modifier.offset(size.dp * corre.x, size.dp * corre.y), transitionSpec = { (fadeIn(tween(160)) + scaleIn(initialScale = 0.6f)) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.6f)) }, label = "playPause") { p ->
+            Icon(if (p) Ico.Pause else Ico.Play, nombre ?: if (p) "Pausar" else "Reproducir", tint = iconoDePlay(paleta), modifier = Modifier.size(if (paleta.aspecto == org.arviko.music.data.Aspecto.Gatito) (icono * 0.8f).dp else icono.dp))
         }
     }
 }
@@ -233,7 +237,23 @@ internal fun escenaDeArviko(sonando: Boolean, estreno: Boolean, hayVoz: Boolean)
     return if (!sonando) MascotMood.Sleeping else if (estreno) MascotMood.Headphones else micro ?: MascotMood.Dancing
 }
 
-private const val PIES_DE_ARVIKO = 24.6f / 32
+/** Dice la frase más larga que cabe entera; si no cabe ninguna, basta la tarjeta de debajo. */
+@Composable
+private fun GloboSinVoz(modifier: Modifier) = BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
+    val medidor = androidx.compose.ui.text.rememberTextMeasurer()
+    val estilo = MaterialTheme.typography.bodySmall
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    val frase = remember(constraints, estilo, densidad) {
+        val ancho = with(densidad) { constraints.maxWidth - 22.dp.roundToPx() }; val alto = with(densidad) { constraints.maxHeight - 14.dp.roundToPx() }
+        listOf("No oigo nada. Sube el volumen y seguimos ganando monedas.", "No oigo nada. Sube el volumen.", "Sube el volumen").firstOrNull { f ->
+            ancho > 0 && f.split(' ').all { medidor.measure(it, estilo, softWrap = false).size.width <= ancho } &&
+                medidor.measure(f, estilo, constraints = androidx.compose.ui.unit.Constraints(maxWidth = ancho)).size.height <= alto
+        }
+    }
+    if (frase != null) Text(frase, Modifier.clip(RoundedCornerShape(14.dp, 14.dp, 14.dp, 3.dp)).background(AzulHondo).padding(horizontal = 11.dp, vertical = 7.dp), color = TextMain, style = estilo)
+}
+
+internal const val PIES_DE_ARVIKO = 24.6f / 32
 private val SobreColor = Color(0xFFC3CEE8)
 
 @Composable
@@ -250,6 +270,7 @@ internal fun WaveSeekBar(progress: Float, peaks: FloatArray?, playing: Boolean, 
     val crece by animateFloatAsState(if (tocando) 1.18f else 1f, spring(0.55f, 500f), label = "crece")
     val hecha = if (conColor) Color.White else ArvikoBlueLight
     val resto = if (conColor) Color.White.copy(alpha = 0.24f) else Riel
+    val paleta = LocalPaleta.current
     Canvas(
         modifier.fillMaxWidth().height(50.dp)
             .semantics {
@@ -267,6 +288,13 @@ internal fun WaveSeekBar(progress: Float, peaks: FloatArray?, playing: Boolean, 
                 )
             },
     ) {
+        val propia = barraDeAvance(paleta, progress, crece) { i, cuantas ->
+            val t = org.arviko.music.data.Waveform.BUCKETS
+            val real = peaks?.let { p -> (i * t / cuantas until ((i + 1) * t / cuantas).coerceAtLeast(i * t / cuantas + 1)).maxOf { p[it.coerceAtMost(t - 1)] } } ?: 0f
+            val idle = 0.3f + 0.1f * sin(i * 0.45f + phase)
+            idle + (real - idle) * reveal
+        }
+        if (propia) return@Canvas
         val hueco = 2.5.dp.toPx()
         val n = (size.width / (3.6.dp.toPx() + hueco)).toInt().coerceIn(16, 90)
         val barW = (size.width - hueco * (n - 1)) / n
@@ -289,7 +317,10 @@ internal fun WaveSeekBar(progress: Float, peaks: FloatArray?, playing: Boolean, 
 @Composable
 fun NowPlayingScreen(vm: MusicViewModel, onBack: () -> Unit, onQueue: () -> Unit, onSound: () -> Unit = {}, bajar: @Composable (Song) -> Unit = {}) {
     val conColor by org.arviko.music.data.Settings.coloresPortada.collectAsState()
-    SiempreNegro(conColor) { ReproductorGrande(vm, onBack, onQueue, onSound, bajar) }
+    val paleta = LocalPaleta.current
+    // Con un aspecto puesto mandan sus colores y su dibujo, no los de la portada.
+    if (paleta.aspecto != null) ConPaleta(remember(paleta) { paleta.paraReproductor() }) { ReproductorGrande(vm, onBack, onQueue, onSound, bajar) }
+    else SiempreNegro(conColor) { ReproductorGrande(vm, onBack, onQueue, onSound, bajar) }
 }
 
 @Composable
@@ -303,13 +334,17 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     var menu by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<Long?>(null) }
     var sleeping by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf(false) }
-    var editando by remember { mutableStateOf(false) }
-    var compartiendo by remember { mutableStateOf(false) }
+    var editando by remember { mutableStateOf<Long?>(null) }
+    var compartiendo by rememberSaveable { mutableStateOf<Long?>(null) }
     val oldPhone by org.arviko.music.data.Settings.oldPhone.collectAsState()
-    val conColor by org.arviko.music.data.Settings.coloresPortada.collectAsState()
+    val aspecto = LocalPaleta.current.aspecto
+    val conColor = org.arviko.music.data.Settings.coloresPortada.collectAsState().value && aspecto == null
+    val sinVolumen by org.arviko.music.data.Monedas.sinVolumen.collectAsState()
+    val sinVoz = sinVolumen && state.isPlaying
+    val conSitio = !ventanaBaja() && !cabeceraEstorba()
     val lyricsAuto by org.arviko.music.data.Settings.lyricsAuto.collectAsState()
     val lyricsWifi by org.arviko.music.data.Settings.lyricsWifi.collectAsState()
     LaunchedEffect(state.isPlaying, state.currentId) {
@@ -350,15 +385,15 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
     val cabecera: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, Modifier.size(48.dp)) { Icon(Ico.Down, "Bajar", tint = Fuerte, modifier = Modifier.size(24.dp)) }
-            TextoAjustado(if (state.queueIds.isEmpty()) "" else if (song?.sinGuardar == true) (if (song.fromTelegram) "Desde Telegram · sin guardar" else "Abierta desde otra app") else "${state.puesto + 1} de ${state.queueIds.size}", MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp), Modifier.weight(1f), claro, textAlign = TextAlign.Center)
+            TextoAjustado(if (sinVoz && !conSitio) "Monedas en pausa: volumen en cero" else if (state.queueIds.isEmpty()) "" else if (song?.sinGuardar == true) (if (song.fromTelegram) "Desde Telegram · sin guardar" else "Abierta desde otra app") else "${state.puesto + 1} de ${state.queueIds.size}", MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp), Modifier.weight(1f), claro, textAlign = TextAlign.Center)
             Box {
                 IconButton({ menu = true }, Modifier.size(48.dp)) { Icon(Ico.MenuDots, "Más", tint = Fuerte, modifier = Modifier.size(20.dp)) }
                 DropdownMenu(menu, { menu = false }, containerColor = CardHigh, shape = FormaCaja) {
                     @Composable fun opcion(icono: androidx.compose.ui.graphics.vector.ImageVector, texto: String, alTocar: () -> Unit) =
                         DropdownMenuItem({ Text(texto) }, leadingIcon = { Icon(icono, null, tint = ArvikoBlueSoft, modifier = Modifier.size(20.dp)) }, onClick = { menu = false; alTocar() })
                     opcion(Ico.Shuffle, if (state.shuffle) "Mezcla: activada" else "Mezcla: desactivada") { vm.player.toggleShuffle() }
-                    if (song?.sinGuardar != true) opcion(Ico.Plus, "Añadir a una lista") { picking = true }
-                    if (song != null && !song.sinGuardar) opcion(Ico.Note, "Editar canción") { editando = true }
+                    if (song?.sinGuardar != true) opcion(Ico.Plus, "Añadir a una lista") { picking = song?.id }
+                    if (song != null && !song.sinGuardar) opcion(Ico.Note, "Editar canción") { editando = song.id }
                     if (song != null && !song.sinGuardar) {
                         opcion(Ico.Person, "Ir al artista") { vm.irA(Dest.Artist(song.artist)) }
                         opcion(Ico.Gallery, "Ir al álbum") { vm.irA(vm.albumDe(song)) }
@@ -379,11 +414,15 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
             val ladoArviko = if (maxHeight > 330.dp) 88.dp else 66.dp
             // El dibujo de ARVIKO trae aire debajo de los pies: la portada sube hasta donde pisa.
             val suelo = if (conArviko) ladoArviko * PIES_DE_ARVIKO else 0.dp
-            val lado = minOf(maxWidth, maxHeight - suelo)
+            val sube = if (conArviko) subidaDeLetra(aspecto, 1f) else 0f
+            val lado = minOf(maxWidth, (maxHeight - suelo) / (1f + sube))
+            val techo = lado * sube
             val escala by animateFloatAsState(if (state.isPlaying || oldPhone) 1f else 0.95f, spring(0.5f, 180f), label = "coverScale")
-            val forma = RoundedCornerShape(minOf(20.dp, lado * 0.1f))
+            val esquina = if (aspecto == null) minOf(20.dp, lado * 0.1f) else 0.dp
+            val forma = if (aspecto == null) RoundedCornerShape(esquina) else formaDePortada(aspecto)
+            val giro = rememberGiro(aspecto == org.arviko.music.data.Aspecto.Vinilo && state.isPlaying)
             Box(Modifier.width(lado)) {
-                Box(Modifier.padding(top = suelo).size(lado).llegadaDePortada().pointerInput(lado) {
+                Box(Modifier.padding(top = suelo + techo).size(lado).llegadaDePortada().pointerInput(lado) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
                             val x = desliz.value; val pasa = kotlin.math.abs(x) > size.width * 0.22f
@@ -414,19 +453,19 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                 }) {
                     if (conColor && !oldPhone) Box(Modifier.matchParentSize().apareceConPortada().dropShadow(forma, Shadow(radius = 44.dp, color = Color.Black.copy(alpha = 0.5f), offset = DpOffset(0.dp, 18.dp))))
-                    AnimatedContent(song?.id, Modifier.esquinaDePortada(minOf(20.dp, lado * 0.1f)), transitionSpec = { if (pasandoPortada) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None else (fadeIn(tween(450)) + scaleIn(tween(450), 0.96f)) togetherWith fadeOut(tween(450)) }, label = "cover") { id ->
-                        CoverFill(songs(id), 720, Modifier.size(lado), forma, previa = 44.dp)
+                    AnimatedContent(song?.id, Modifier.esquinaDePortada(esquina).marcoDePortada(LocalPaleta.current), transitionSpec = { if (pasandoPortada) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None else (fadeIn(tween(450)) + scaleIn(tween(450), 0.96f)) togetherWith fadeOut(tween(450)) }, label = "cover") { id ->
+                        CoverFill(songs(id), 720, Modifier.size(lado).graphicsLayer { rotationZ = giro.value }, forma, previa = 44.dp)
                     }
                     // Una portada negra sobre el fondo negro no tendría borde: esta línea la separa sin llamar la atención.
-                    if (!conColor) Box(Modifier.matchParentSize().border(1.dp, Fuerte.copy(alpha = 0.09f), forma))
+                    if (!conColor && aspecto == null) Box(Modifier.matchParentSize().border(1.dp, Fuerte.copy(alpha = 0.09f), forma))
                 }
-                if (conArviko) Row(Modifier.fillMaxWidth().height(ladoArviko).apareceConPortada(), verticalAlignment = Alignment.CenterVertically) {
-                    Box {
+                if (conArviko) Row(Modifier.fillMaxWidth().height(ladoArviko + techo).apareceConPortada(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.align(Alignment.Bottom)) {
                         ParticulasMusica(state.isPlaying, latido, Modifier.matchParentSize().graphicsLayer { alpha = 0.7f })
-                        MascotTocable(escenaDeArviko(state.isPlaying, estreno, autoLetra?.let { it.sincronizada && org.arviko.music.data.Letras.seCanta(it.lineas, position) } == true), ladoArviko, Modifier.padding(start = 9.dp))
+                        MascotTocable(if (sinVoz) MascotMood.Scratching else escenaDeArviko(state.isPlaying, estreno, autoLetra?.let { it.sincronizada && org.arviko.music.data.Letras.seCanta(it.lineas, position) } == true), ladoArviko, Modifier.padding(start = dondeSePara(aspecto, lado.value, 9f).dp))
                     }
                     val linea = autoLetra?.takeIf { it.sincronizada }?.let { l -> org.arviko.music.data.Letras.indiceActual(l.lineas, shown).takeIf { it >= 0 }?.let { l.lineas[it].texto } }.orEmpty()
-                    AnimatedContent(linea, Modifier.weight(1f).padding(start = 8.dp, bottom = ladoArviko - suelo), transitionSpec = { (fadeIn(tween(260)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(160)) }, label = "linea") { l ->
+                    if (sinVoz) GloboSinVoz(Modifier.weight(1f).padding(start = 8.dp, bottom = ladoArviko - suelo + maxOf(techo, 6.dp))) else AnimatedContent(linea, Modifier.weight(1f).padding(start = 8.dp, bottom = ladoArviko - suelo + techo), transitionSpec = { (fadeIn(tween(260)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(160)) }, label = "linea") { l ->
                         Text(l, Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, enabled = l.isNotBlank()) { lyrics = true }, color = if (conColor) Color.White else ArvikoBlueSoft, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp))
                     }
                 }
@@ -434,6 +473,8 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
         }
     }
     val titulos: @Composable () -> Unit = {
+        Column {
+        androidx.compose.animation.AnimatedVisibility(sinVoz && conSitio) { MonedasEnPausa(lados.padding(bottom = 10.dp)) }
         Row(lados.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedContent(song?.id, Modifier.weight(1f), label = "titles", transitionSpec = {
                 (fadeIn(tween(360)) + slideInVertically { it / 4 }) togetherWith (fadeOut(tween(180)) + slideOutVertically { -it / 8 })
@@ -446,6 +487,7 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
             }
             if (song?.sinGuardar == true) { if (song.fromTelegram) bajar(song) }
             else if (song != null) HeartButton(song.id in favorites, Modifier.offset(x = 12.dp).size(50.dp), 25.dp) { vm.toggleFavorite(song) }
+        }
         }
     }
     val onda: @Composable () -> Unit = {
@@ -500,7 +542,7 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
                     if (angosto) repetir(m)
                     BotonReproductor(Ico.Equalizer, "Ecualizador", claro, 20, m, onSound)
                     BotonReproductor(Ico.Lyrics, "Letra", if (lyrics) ArvikoBlueLight else claro, 20, m) { lyrics = !lyrics }
-                    if (song != null) BotonReproductor(Ico.Share, "Compartir canción", claro, 20, m) { compartiendo = true }
+                    if (song != null) BotonReproductor(Ico.Share, "Compartir canción", claro, 20, m) { compartiendo = song.id }
                     BotonReproductor(Ico.Queue, "Cola", claro, 20, m, onQueue)
                 }
             }
@@ -508,7 +550,7 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().apareceConPortada(fondo = true).background(Black)) { if (conColor) FondoDePortada(song, Modifier.fillMaxSize()) }
+        Box(Modifier.fillMaxSize().apareceConPortada(fondo = true).background(Black)) { if (conColor) FondoDePortada(song, Modifier.fillMaxSize()) else FondoDeApp(SitioDecorado.Reproductor, Modifier.fillMaxSize()) }
         if (maxWidth > maxHeight) Row(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding(), verticalAlignment = Alignment.CenterVertically) {
             portada(Modifier.zIndex(1f).weight(0.8f).fillMaxHeight().padding(start = 20.dp, top = 8.dp, bottom = 16.dp))
             Column(Modifier.weight(1f).fillMaxHeight().apareceConPortada().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
@@ -531,11 +573,24 @@ private fun ReproductorGrande(vm: MusicViewModel, onBack: () -> Unit, onQueue: (
             }
         }
     }
-    if (lyrics && song != null) LyricsPanel(song, conColor, state.isPlaying, { position }, { vm.player.seekTo(it); position = it }, onClose = { lyrics = false })
+    if (lyrics && song != null) LyricsPanel(song, conColor, state.isPlaying, { if (state.isPlaying) vm.player.position() else position }, { vm.player.seekTo(it); position = it }, { vm.player.togglePlay() }, onClose = { lyrics = false })
     if (sleeping) SleepDialog(vm) { sleeping = false }
-    if (picking && song != null) PlaylistPicker(vm, listOf(song), { picking = false }) { picking = false }
-    if (editando && song != null) EditarCancion(song, vm) { editando = false }
-    if (compartiendo && song != null) CompartirCancion(song, autoLetra, shown) { compartiendo = false }
+    // Estas hojas se quedan con la canción en la que se abrieron, aunque mientras tanto empiece otra.
+    songs(picking)?.let { s -> PlaylistPicker(vm, listOf(s), { picking = null }) { picking = null } }
+    songs(editando)?.let { s -> key(s.id) { EditarCancion(s, vm) { editando = null } } }
+    songs(compartiendo)?.let { s -> key(s.id) { CompartirCancion(s, autoLetra.takeIf { s.id == song?.id }, if (s.id == song?.id) shown else 0) { compartiendo = null } } }
+}
+
+/** Grados del disco del aspecto Vinilo. Solo se lee al dibujar, y en pausa no gasta nada. */
+@Composable
+private fun rememberGiro(gira: Boolean): State<Float> {
+    val quieta = sinAnimaciones()
+    val grados = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(gira, quieta) {
+        var antes = 0L
+        while (gira && !quieta) withFrameNanos { ahora -> if (antes != 0L) grados.floatValue = (grados.floatValue + (ahora - antes) / 1e9f * 40f) % 360f; antes = ahora }
+    }
+    return grados
 }
 
 /** Botón redondo que se hunde un poco al tocarlo. */
@@ -550,7 +605,7 @@ private fun BotonReproductor(icono: androidx.compose.ui.graphics.vector.ImageVec
 }
 
 @Composable
-private fun LyricsPanel(song: Song, conColor: Boolean, sonando: Boolean, position: () -> Long, alSaltar: (Long) -> Unit, onClose: () -> Unit) {
+private fun LyricsPanel(song: Song, conColor: Boolean, sonando: Boolean, position: () -> Long, alSaltar: (Long) -> Unit, alReproducir: () -> Unit, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val claro = if (conColor) TextoBoton else TextSoft
     var intento by remember { mutableIntStateOf(0) }
@@ -559,7 +614,17 @@ private fun LyricsPanel(song: Song, conColor: Boolean, sonando: Boolean, positio
         value = org.arviko.music.data.Letras.cargar(context, song)
     }
     var pos by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { pos = position(); delay(300); withFrameNanos { } } }
+    val posicion by androidx.compose.runtime.rememberUpdatedState(position)
+    val ajuste = (estado as? org.arviko.music.data.Letra)?.let { rememberAjuste(context, song.id, it) }
+    var ajustando by remember { mutableStateOf(false) }
+    val panelAbierto = ajustando && !song.sinGuardar && (estado as? org.arviko.music.data.Letra)?.sincronizada == true
+    val tumbado = androidx.compose.ui.platform.LocalConfiguration.current.run { screenHeightDp < 520 && screenWidthDp > screenHeightDp }
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    var altoPanel by remember { mutableStateOf(0.dp) }
+    LaunchedEffect(ajuste, ajustando) {
+        if (ajustando) ajuste?.apuntar(posicion())
+        while (true) { pos = posicion(); if (ajustando) ajuste?.va(pos); delay(100); withFrameNanos { } }
+    }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         VolumenEnVentana()
         val vista = androidx.compose.ui.platform.LocalView.current
@@ -567,14 +632,18 @@ private fun LyricsPanel(song: Song, conColor: Boolean, sonando: Boolean, positio
         DisposableEffect(sonando) { vista.keepScreenOn = sonando; onDispose { vista.keepScreenOn = false } }
         BarrasDelSistema((androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window)
         Box(Modifier.fillMaxSize().background(Black)) {
-        if (conColor) FondoDePortada(song, Modifier.fillMaxSize())
+        if (conColor) FondoDePortada(song, Modifier.fillMaxSize()) else FondoDeApp(SitioDecorado.Lista, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(start = 24.dp, end = 12.dp, top = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(song.artist, color = claro, style = MaterialTheme.typography.bodySmall)
                 }
-                IconButton(onClose) { Icon(Ico.Close, "Cerrar", tint = Fuerte) }
+                // Sin guardar en el teléfono no hay dónde recordar el ajuste.
+                if (!(panelAbierto && tumbado) && !song.sinGuardar && (estado as? org.arviko.music.data.Letra)?.sincronizada == true) Box(Modifier.clip(FormaBoton).clickable(role = androidx.compose.ui.semantics.Role.Button) { ajustando = !ajustando }.heightIn(min = 48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                    Text("Ajustar", Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(Fuerte.copy(alpha = 0.13f)).padding(horizontal = 14.dp, vertical = 8.dp), color = Fuerte, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+                if (!(panelAbierto && tumbado)) IconButton(onClose) { Icon(Ico.Close, "Cerrar", tint = Fuerte) }
             }
             when (val e = estado) {
                 "cargando" -> Text("Buscando la letra…", color = claro, modifier = Modifier.padding(top = 24.dp))
@@ -588,21 +657,27 @@ private fun LyricsPanel(song: Song, conColor: Boolean, sonando: Boolean, positio
                     TextButton({ intento++ }) { Text("Probar otra vez", color = if (conColor) Color.White else ArvikoBlueSoft) }
                 }
                 is org.arviko.music.data.Letra -> {
-                    val actual = if (e.sincronizada) org.arviko.music.data.Letras.indiceActual(e.lineas, pos) else -1
+                    val lineas = ajuste?.lineas ?: e.lineas
+                    val actual by remember(e, ajuste) { androidx.compose.runtime.derivedStateOf { if (e.sincronizada) org.arviko.music.data.Letras.indiceActual(ajuste?.lineas ?: e.lineas, pos) else -1 } }
                     val list = androidx.compose.foundation.lazy.rememberLazyListState()
                     LaunchedEffect(actual) { if (actual >= 0) list.animateScrollToItem((actual - 3).coerceAtLeast(0)) }
-                    androidx.compose.foundation.lazy.LazyColumn(state = list, contentPadding = PaddingValues(vertical = 24.dp)) {
+                    androidx.compose.foundation.lazy.LazyColumn(state = list, contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp + if (panelAbierto && !tumbado) altoPanel else 0.dp), modifier = if (panelAbierto && tumbado) Modifier.fillMaxWidth(0.48f) else Modifier) {
                         items(e.lineas.size) { i ->
                             Text(
                                 e.lineas[i].texto.ifBlank { " " }, style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 28.sp),
                                 color = animateColorAsState(if (!e.sincronizada || i == actual) Fuerte else Fuerte.copy(alpha = 0.38f), tween(if (sinAnimaciones()) 0 else 300), label = "linea").value,
-                                modifier = Modifier.fillMaxWidth().then(if (e.sincronizada) Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Ir a esta parte") { alSaltar(e.lineas[i].ms); pos = e.lineas[i].ms } else Modifier).padding(end = 12.dp, top = 7.dp, bottom = 7.dp),
+                                modifier = Modifier.fillMaxWidth().then(if (e.sincronizada) Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Ir a esta parte") { val a = if (panelAbierto && ajuste != null) ajuste.elegir(i) else lineas[i].ms; alSaltar(a); pos = a } else Modifier).padding(end = 12.dp, top = 7.dp, bottom = 7.dp),
                             )
                         }
                     }
                 }
             }
         }
+        if (panelAbierto && ajuste != null) PanelDeAjuste(
+            ajuste, sonando, posicion, alReproducir,
+            Modifier.align(if (tumbado) Alignment.CenterEnd else Alignment.BottomCenter).systemBarsPadding().padding(12.dp).then(if (tumbado) Modifier.fillMaxWidth(0.5f) else Modifier.widthIn(max = 560.dp).fillMaxWidth())
+                .onSizeChanged { altoPanel = with(densidad) { it.height.toDp() } + 24.dp },
+        ) { ajustando = false }
         }
     }
 }

@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.arviko.music.R
+import org.arviko.music.data.Aspecto
+import androidx.compose.ui.text.font.FontSynthesis
 import org.arviko.music.data.Fondo
 
 private val Formas = Shapes(
@@ -37,6 +39,22 @@ val Inter = FontFamily(
         Font(R.font.inter, peso, variationSettings = FontVariation.Settings(FontVariation.weight(w)))
     }
 )
+
+/** Los títulos llevan la letra del aspecto. Consola y Cuaderno la llevan en todo: mezcladas con la de siempre se veían a medias. */
+private fun tipografia(a: Aspecto?): Typography {
+    val t = tipografia()
+    val d = a?.diseno ?: return t
+    val familia = FontFamily(Font(d.letra))
+    // Estas letras traen un solo grosor: engordarlas a la fuerza las emborrona.
+    fun TextStyle.suya() = copy(fontFamily = familia, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None, letterSpacing = 0.sp, fontSize = fontSize * d.escala)
+    fun TextStyle.siTodo() = if (d.todoConLetra) suya() else this
+    return t.copy(
+        displayLarge = t.displayLarge.suya(), displayMedium = t.displayMedium.suya(), displaySmall = t.displaySmall.suya(),
+        headlineLarge = t.headlineLarge.suya(), headlineMedium = t.headlineMedium.suya(), headlineSmall = t.headlineSmall.suya(), titleLarge = t.titleLarge.suya(),
+        titleMedium = t.titleMedium.siTodo(), titleSmall = t.titleSmall.siTodo(), bodyLarge = t.bodyLarge.siTodo(), bodyMedium = t.bodyMedium.siTodo(), bodySmall = t.bodySmall.siTodo(),
+        labelLarge = t.labelLarge.siTodo(), labelMedium = t.labelMedium.siTodo(), labelSmall = t.labelSmall.siTodo(),
+    )
+}
 
 private fun tipografia(): Typography {
     val t = Typography()
@@ -75,7 +93,7 @@ fun ArvikoTheme(paleta: Paleta = paletaElegida(), content: @Composable () -> Uni
 @Composable
 fun ConPaleta(paleta: Paleta, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPaleta provides paleta, LocalContentColor provides paleta.texto) {
-        MaterialTheme(colorScheme = remember(paleta) { esquemaDe(paleta) }, typography = remember { tipografia() }, shapes = Formas, content = content)
+        MaterialTheme(colorScheme = remember(paleta) { esquemaDe(paleta) }, typography = remember(paleta.aspecto) { tipografia(paleta.aspecto) }, shapes = Formas, content = content)
     }
 }
 
@@ -85,11 +103,11 @@ fun SiempreNegro(activo: Boolean = true, content: @Composable () -> Unit) {
     ConPaleta(if (activo) remember(acento) { paletaDe(Fondo.Negro, acento) } else LocalPaleta.current, content)
 }
 
-/** Con el teléfono en modo claro, los iconos de la hora y la batería saldrían oscuros y no se verían sobre el negro. */
+/** Los iconos de la hora y la batería siguen al fondo de la app y no al modo claro u oscuro del teléfono. */
 @Composable
-fun BarrasDelSistema(ventana: android.view.Window?) {
+fun BarrasDelSistema(ventana: android.view.Window?, claro: Boolean = LocalPaleta.current.claro) {
     val vista = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {
-        if (ventana != null) androidx.core.view.WindowInsetsControllerCompat(ventana, vista).run { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
+        if (ventana != null) androidx.core.view.WindowInsetsControllerCompat(ventana, vista).run { isAppearanceLightStatusBars = claro; isAppearanceLightNavigationBars = claro }
     }
 }

@@ -86,6 +86,7 @@ class Biquad(private val b0: Double, private val b1: Double, private val b2: Dou
 
 /** Con [marcaPulso] en falso no mueve a ARVIKO ni la portada: es para la canción que se despide durante una mezcla. */
 class EqProcessor(val marcaPulso: Boolean = true) : BaseAudioProcessor() {
+    val senal = SenalDeAudio()
     @Volatile var gainsDb: FloatArray = FloatArray(Eq.FREQS.size)
     private var applied: FloatArray? = null
     private var filters: Array<Biquad> = emptyArray()
@@ -93,6 +94,7 @@ class EqProcessor(val marcaPulso: Boolean = true) : BaseAudioProcessor() {
     private var preamp = 1.0
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
+        senal.alConfigurar(inputAudioFormat.encoding)
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) return AudioFormat.NOT_SET
         applied = null
         return inputAudioFormat
@@ -126,6 +128,7 @@ class EqProcessor(val marcaPulso: Boolean = true) : BaseAudioProcessor() {
         if (!inputBuffer.hasRemaining()) return
         val g = gainsDb
         if (applied !== g) rebuild(g)
+        senal.mirar(inputBuffer, inputAudioFormat.encoding)
         if (marcaPulso) Pulso.medir(inputBuffer, inputAudioFormat.encoding, inputAudioFormat.channelCount, inputAudioFormat.sampleRate)
         val out = replaceOutputBuffer(inputBuffer.remaining())
         if (filters.isEmpty()) {

@@ -29,7 +29,7 @@ fun RepetidasScreen(vm: MusicViewModel, onBack: () -> Unit) {
     val grupos = remember(songs) { buscarRepetidas(songs) }
     val borrar = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r -> if (r.resultCode == Activity.RESULT_OK) vm.refresh() }
     Column {
-        BackHeader("Canciones repetidas", onBack)
+        BackHeader("Canciones repetidas", onBack = onBack)
         if (grupos.isEmpty()) PantallaVacia(Ico.Check, "No encontré canciones repetidas.", mood = MascotMood.Clapping)
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(grupos.size) { i ->

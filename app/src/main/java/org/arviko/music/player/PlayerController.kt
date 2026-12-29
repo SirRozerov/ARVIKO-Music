@@ -40,7 +40,7 @@ class PlayerController(private val context: Context) {
     val state: StateFlow<PlayerState> = _state
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val stopRunnable = Runnable { controller?.pause(); clearSleep() }
+    private val stopRunnable = Runnable { controller?.pause(); apartada = false; alDormir?.invoke(); clearSleep() }
     private var tracksLeft = 0
     private val _sleep = MutableStateFlow<String?>(null)
     val sleep: StateFlow<String?> = _sleep
@@ -77,7 +77,10 @@ class PlayerController(private val context: Context) {
                 return@addListener
             }
             c.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) = publish(c, events = events)
+                override fun onEvents(player: Player, events: Player.Events) {
+                    if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) && c.playWhenReady) apartada = false
+                    publish(c, events = events)
+                }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) { played.clear() }
                     else if (goingBack) goingBack = false
@@ -224,6 +227,15 @@ class PlayerController(private val context: Context) {
     fun togglePlay() = run { Util.handlePlayPauseButtonAction(it) }
     fun pause() = run { it.pause() }
     fun next() = run { it.seekToNextMediaItem() }
+
+    /** La música sonaba y espera callada a que termine otra cosa de la app, como elegir el trozo de un video. */
+    var apartada = false
+        private set
+    /** Avisa a eso otro de que llegó la hora de dormir. */
+    var alDormir: (() -> Unit)? = null
+    fun apartar() = run { if (org.arviko.music.widget.WidgetMusic.suena(it)) { apartada = true; it.pause() } }
+    fun devolver() = run { if (apartada) { apartada = false; it.play() } }
+    fun olvidarApartada() { apartada = false }
 
     // Con la mezcla activada, «anterior» de Media3 salta a una canción al azar; se vuelve a la última que sonó de verdad.
     private val played = ArrayDeque<Int>()

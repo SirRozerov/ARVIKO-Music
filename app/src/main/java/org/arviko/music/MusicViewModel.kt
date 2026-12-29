@@ -115,11 +115,13 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [letra] es null si no se tocó. */
     fun guardarCambios(cambio: org.arviko.music.data.SongEdit, letra: String?) = viewModelScope.launch {
-        withContext(Dispatchers.IO) {
+        val sinAjuste = withContext(Dispatchers.IO) {
             dao.putSongEdit(cambio)
-            letra?.let { org.arviko.music.data.Letras.guardar(getApplication(), cambio.songId, it) }
+            val perdido = letra?.let { org.arviko.music.data.Letras.guardar(getApplication(), cambio.songId, it) } == true
             org.arviko.music.data.borrarFotosViejas(getApplication(), cambio.songId, cambio.coverPath)
+            perdido
         }
+        if (sinAjuste) android.widget.Toast.makeText(getApplication(), "La letra cambió: el ajuste vuelve a cero.", android.widget.Toast.LENGTH_LONG).show()
         trasEditar(cambio.songId)
     }
 

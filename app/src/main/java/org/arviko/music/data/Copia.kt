@@ -28,9 +28,11 @@ data class DatosCopia(
     val favoritas: List<Pair<Int, Long>>,
     val reproducciones: List<Play>,
     val cambios: List<SongEdit>,
+    /** Vacío en las copias hechas antes de que hubiera monedas. */
+    val monedas: Cuenta? = null,
 )
 
-data class ResultadoCopia(val listas: Int, val favoritas: Int, val reproducciones: Int, val cambios: Int, val faltan: Int)
+data class ResultadoCopia(val listas: Int, val favoritas: Int, val reproducciones: Int, val cambios: Int, val faltan: Int, val monedas: Int = 0)
 
 class CopiaNoValida(mensaje: String) : Exception(mensaje)
 
@@ -50,7 +52,7 @@ object FormatoCopia {
             "favoritas" to d.favoritas.map { listOf(it.first, it.second) },
             "reproducciones" to d.reproducciones.map { listOf(it.songId, it.playedAt, it.listenedMs) },
             "cambios" to d.cambios.map { listOf(it.songId, it.title, it.artist, it.album, it.genre, it.year, it.track, it.composer, it.comment) },
-        ),
+        ) + (d.monedas?.let { mapOf("monedas" to mapOf("ganadoMs" to it.ganadoMs, "compras" to it.compras)) } ?: emptyMap()),
     )
 
     fun leer(texto: String): DatosCopia {
@@ -69,6 +71,7 @@ object FormatoCopia {
             filas("favoritas").mapNotNull { f -> vale(f.getOrNull(0))?.let { it to (f.getOrNull(1).comoLong() ?: 0) } },
             filas("reproducciones").mapNotNull { f -> vale(f.getOrNull(0))?.let { Play(songId = it.toLong(), playedAt = f.getOrNull(1).comoLong() ?: return@mapNotNull null, listenedMs = f.getOrNull(2).comoLong() ?: -1) } },
             filas("cambios").mapNotNull { f -> vale(f.getOrNull(0))?.let { SongEdit(it.toLong(), f.texto(1), f.texto(2), f.texto(3), f.texto(4), f.texto(5), f.texto(6), f.texto(7), f.texto(8), null) } },
+            (r.campo("monedas") as? Map<*, *>)?.let { runCatching { Cuenta.deJson(org.json.JSONObject(it)) }.getOrNull() },
         )
     }
 
@@ -115,6 +118,7 @@ class Copia(private val context: Context, private val library: Library) {
             favoritas = dao.todasLasFavoritas().mapNotNull { f -> numero(f.songId)?.let { it to f.addedAt } },
             reproducciones = dao.todasLasReproducciones().mapNotNull { p -> numero(p.songId)?.let { p.copy(songId = it.toLong()) } },
             cambios = cambios.mapNotNull { e -> numero(e.songId)?.let { e.copy(songId = it.toLong()) } },
+            monedas = Monedas.cuenta.value,
         )
         val letras = File(context.filesDir, "letras").listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { f -> f.nameWithoutExtension.toLongOrNull()?.let(::numero)?.let { it to f } }
         val canciones = orden.keys.map { id -> porId.getValue(id).let { CancionCopia(it.path, it.title, it.artist, it.durationMs) } }
@@ -143,7 +147,9 @@ class Copia(private val context: Context, private val library: Library) {
             fun id(n: Int) = son[n]?.id
             val r = library.db.withTransaction { sumar(datos, trabajo, ::id) }
             ponerLetras(trabajo, ::id)
-            return r.copy(faltan = datos.canciones.size - son.size)
+            val habia = Monedas.cuenta.value.saldo
+            datos.monedas?.let(Monedas::restaurar)
+            return r.copy(monedas = (Monedas.cuenta.value.saldo - habia).coerceAtLeast(0), faltan = datos.canciones.size - son.size)
         } finally { trabajo.deleteRecursively() }
     }
 
@@ -219,7 +225,8 @@ class Copia(private val context: Context, private val library: Library) {
         trabajo.listFiles { f -> f.name.startsWith("letras_") }.orEmpty().forEach { f ->
             val cancion = f.nameWithoutExtension.removePrefix("letras_").toIntOrNull()?.let(id) ?: return@forEach
             val destino = File(carpeta, "$cancion.json")
-            if (destino.exists() || runCatching { org.json.JSONObject(f.readText()) }.isFailure) return@forEach
+            if (runCatching { org.json.JSONObject(f.readText()) }.isFailure) return@forEach
+            if (destino.exists()) { Letras.sumarAjuste(destino, f); return@forEach }
             f.copyTo(destino); File(carpeta, "$cancion.nada").delete()
         }
         Letras.cambios.value++

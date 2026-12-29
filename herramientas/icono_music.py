@@ -25,15 +25,19 @@ for k, c in list(pix.items()):
     if y <= 5 and x >= 17: del pix[k]
     elif x == 18 and 6 <= y <= 8: del pix[k]
 
+# La mano derecha asoma por debajo de la almohadilla, sin tocarla.
+for (x, y) in [(20, 16), (21, 16), (20, 17), (21, 17), (20, 18), (21, 18)]:
+    pix[(x - 1, y + 5)] = pix.pop((x, y))
+
 # Auriculares: diadema que abraza la cabeza y dos almohadillas.
 BAND = "#EBF0FF"; BAND_SOMBRA = "#78C8FF"; CUP = "#0A3FB0"; CUP_LUZ = CIAN
-cx_, cy_ = 12.5, 15.0
+cx_, cy_ = 11.0, 15.0
 for k in range(0, 181):
     a = math.radians(180 + k)
-    x = round(cx_ + 11.0 * math.cos(a)); y = round(cy_ + 9.2 * math.sin(a))
+    x = round(cx_ + 10.0 * math.cos(a)); y = round(cy_ + 10.2 * math.sin(a))
     pix[(x, y)] = BAND
     pix.setdefault((x, y + 1), BAND_SOMBRA) if (x, y + 1) not in pix else None
-for x0 in (0, 22):
+for x0 in (0, 20):
     for dx in range(3):
         for y in range(12, 20):
             pix[(x0 + dx, y)] = "#1050FF"
@@ -53,6 +57,8 @@ def mascota(mono=False):
     for (x, y), c in pix.items():
         if mono:
             if c in (OJO, MEJILLA): continue
+            # En un solo color la almohadilla pegada se fundiría con la cara.
+            if x == 19 and 11 <= y <= 20: continue
             c = "#FFFFFF"
         por[c].append((x, y))
     paths = "\n".join(f'            <path android:fillColor="{c}" android:pathData="{cuadros(l)}" />' for c, l in por.items())

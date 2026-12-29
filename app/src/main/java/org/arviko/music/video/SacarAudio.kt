@@ -21,7 +21,7 @@ private const val HZ_MAXIMOS = 48_000
 private const val ESPERA_US = 5_000L
 private const val ATASCO_MS = 15_000L
 
-private fun MediaFormat.entero(clave: String, siFalta: Int) = if (containsKey(clave)) getInteger(clave) else siFalta
+internal fun MediaFormat.entero(clave: String, siFalta: Int) = if (containsKey(clave)) getInteger(clave) else siFalta
 
 /**
  * Escribe en [salida] un M4A con el sonido del video. Si ya viene en AAC se copia tal cual, sin perder calidad; si no, se convierte.
@@ -198,10 +198,10 @@ private fun convertir(extractor: MediaExtractor, formato: MediaFormat, salida: F
     }
 }
 
-private fun codificadorAac(hz: Int, canales: Int): MediaCodec {
+internal fun codificadorAac(hz: Int, canales: Int, calidad: Int = if (canales == 1) 96_000 else 192_000): MediaCodec {
     val formato = MediaFormat.createAudioFormat(AAC, hz, canales).apply {
         setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-        setInteger(MediaFormat.KEY_BIT_RATE, if (canales == 1) 96_000 else 192_000)
+        setInteger(MediaFormat.KEY_BIT_RATE, calidad)
         setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
     }
     val codificador = MediaCodec.createEncoderByType(AAC)
@@ -218,7 +218,7 @@ private fun codificadorAac(hz: Int, canales: Int): MediaCodec {
 // El codificador AAC de Android no pasa de 48 000 Hz; los videos de estudio traen 96 000.
 internal fun reduccion(hz: Int): Int = ((hz + HZ_MAXIMOS - 1) / HZ_MAXIMOS).coerceAtLeast(1)
 
-private fun muestrasDe(crudo: ByteBuffer, codificacion: Int): ShortArray {
+internal fun muestrasDe(crudo: ByteBuffer, codificacion: Int): ShortArray {
     val b = crudo.slice().order(ByteOrder.nativeOrder())
     return when (codificacion) {
         AudioFormat.ENCODING_PCM_16BIT -> b.asShortBuffer().let { s -> ShortArray(s.remaining()).also(s::get) }
@@ -238,13 +238,15 @@ internal fun aDosCanales(muestras: ShortArray, canales: Int, reducir: Int): Shor
     val salen = canales.coerceAtMost(2)
     val cuadros = muestras.size / canales / reducir
     val resultado = ShortArray(cuadros * salen)
-    val envolvente = canales == 6 || canales == 8
+    // Con 3 o 5 canales no hay graves y los traseros van justo detrás del centro; con 4 no hay centro.
+    val envolvente = canales == 3 || canales == 5 || canales == 6 || canales == 8
+    val traseros = if (canales >= 6) 4 else 3
     for (c in 0 until cuadros) for (lado in 0 until salen) {
         var suma = 0f
         for (r in 0 until reducir) {
             val i = (c * reducir + r) * canales
             suma += if (!envolvente) muestras[i + lado].toFloat()
-            else 0.6f * (muestras[i + lado] + 0.7f * muestras[i + 2] + (4 + lado until canales step 2).sumOf { 0.7 * muestras[i + it] }.toFloat())
+            else 0.6f * (muestras[i + lado] + 0.7f * muestras[i + 2] + (traseros + lado until canales step 2).sumOf { 0.7 * muestras[i + it] }.toFloat())
         }
         resultado[c * salen + lado] = aCorto(suma / reducir)
     }

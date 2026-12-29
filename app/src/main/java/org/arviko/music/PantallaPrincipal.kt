@@ -2,6 +2,7 @@ package org.arviko.music
 
 import org.arviko.music.ui.LocalAltoInferior
 import org.arviko.music.ui.ventanaBaja
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,7 +55,7 @@ private sealed interface Screen {
     data class Main(val tab: Tab) : Screen
 }
 
-class MainActivity : ComponentActivity() {
+class PantallaPrincipal : ComponentActivity() {
     private val vm: MusicViewModel by viewModels()
     private val tvm: TelegramViewModel by viewModels()
     private val cvm: CompartirViewModel by viewModels()
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // Al girar el teléfono llega otra vez el mismo enlace, que ya se abrió.
         if (savedInstanceState == null) abrirLoQueLlega(intent)
+        if (savedInstanceState == null) lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { org.arviko.music.data.Iconos.reparar(applicationContext) }
         setContent {
             val paleta = paletaElegida()
             SideEffect { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(paleta.fondo.toArgb())) }
@@ -128,13 +130,15 @@ private fun Root(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewM
         val mirar = if (!deFondo) null else ambito.launch(kotlinx.coroutines.Dispatchers.IO) { colorDelFondoDePantalla(context)?.let { org.arviko.music.data.Settings.setAcentoVisto(it.toArgb()) } }
         onStopOrDispose { mirar?.cancel() }
     }
-    BarrasDelSistema((context as? android.app.Activity)?.window)
+    // El modo carro es negro con cualquier aspecto.
+    BarrasDelSistema((context as? android.app.Activity)?.window, claro = LocalPaleta.current.claro && !vm.modoCarro)
     var bienvenida by rememberSaveable { mutableStateOf(!granted) }
     val yaPermitido = remember { granted }
     // Con el permiso dado de antes ya lee la música el arranque; leerla dos veces hacía más lento abrir la app.
     LaunchedEffect(granted) { if (granted && !yaPermitido) vm.refresh() }
 
-    Box(Modifier.fillMaxSize().background(Black)) {
+    Box(Modifier.fillMaxSize()) {
+        FondoDeApp(SitioDecorado.Lista, Modifier.fillMaxSize())
         // El reproductor grande se dibuja también detrás de la barra de estado; las demás pantallas dejan su hueco.
         Box(if (bienvenida || !granted) Modifier.fillMaxSize().windowInsetsPadding(aLosLados()).statusBarsPadding() else Modifier.fillMaxSize()) {
         if (bienvenida) {
@@ -201,6 +205,7 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                 HorizontalDivider(color = CardTop, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 DrawerItem(Ico.Search, "Buscar") { push(Dest.Search) }
                 DrawerItem(Ico.Carro, "Modo carro") { vm.modoCarro = true; scope.launch { drawer.close() } }
+                DrawerItem(Ico.Tienda, "Tienda") { push(Dest.Tienda) }
                 DrawerItem(Ico.Headphones, "Pasar a otro teléfono") { push(Dest.Compartir) }
                 DrawerItem(Ico.Timer, "Temporizador de sueño") { sleeping = true; scope.launch { drawer.close() } }
                 DrawerItem(Ico.Settings, "Ajustes") { push(Dest.Settings) }
@@ -228,6 +233,10 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
             top != null -> Screen.Detail(top)
             else -> Screen.Main(tab)
         }
+        // Al volver de mirar un aspecto, la tienda sigue en su pestaña y a la misma altura; al salir de ella se olvida.
+        val guardadas = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        val enTienda = Dest.Tienda in stack
+        LaunchedEffect(enTienda) { if (!enTienda) guardadas.removeState("tienda") }
         Box(Modifier.fillMaxSize().then(if (vidrio) Modifier.comoFuenteDeCristal(fuente) else Modifier)) {
         AnimatedContent(
             target, Modifier.windowInsetsPadding(aLosLados()).statusBarsPadding().imePadding(), label = "pantalla",
@@ -249,7 +258,9 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                 }
                 is Screen.Detail -> when (val d = screen.dest) {
                     Dest.Actualizaciones -> ActualizacionesScreen(volver)
-                    Dest.Apariencia -> AparienciaScreen(vm, volver)
+                    Dest.Apariencia -> AparienciaScreen(vm, volver) { open(Dest.Tienda) }
+                    Dest.Tienda -> guardadas.SaveableStateProvider("tienda") { TiendaScreen(vm, open, volver) }
+                    is Dest.VerPremio -> PremioScreen(vm, d.premio, volver)
                     Dest.Compartir -> CompartirScreen(cvm, vm, onDescargas = { go(Tab.Descargas) }, onBack = volver)
                     Dest.Queue -> QueueScreen(vm, volver)
                     Dest.Repetidas -> RepetidasScreen(vm, volver)
@@ -315,6 +326,7 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                 Column(if (vidrio) Modifier else Modifier.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
                     val panel = RoundedCornerShape(18.dp)
                     AvisoDeshacer(vm)
+                    AvisoDePrueba()
                     if (juntos) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { mini(Modifier) }
                         pestanas(Modifier.padding(start = 8.dp).width(248.dp).then(if (vidrio) Modifier.cristalO(Black, panel) else Modifier))

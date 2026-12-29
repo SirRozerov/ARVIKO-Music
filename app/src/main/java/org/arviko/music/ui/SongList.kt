@@ -124,7 +124,7 @@ fun PlaylistPicker(vm: MusicViewModel, songs: List<Song>, onDismiss: () -> Unit,
         onDone()
     }
     repetidas?.let { (l, nuevas) ->
-        AvisoYaEstan(l.name, songs, nuevas, onDismiss, { anadir(l, nuevas) }) { anadir(l, songs) }
+        AvisoYaEstan(l.name, songs, nuevas, { repetidas = null }, { anadir(l, nuevas) }) { anadir(l, songs) }
         return
     }
     AlertDialog(
@@ -185,10 +185,10 @@ fun MenuDeCancion(song: Song, vm: MusicViewModel, onDismiss: () -> Unit, onSelec
     val favorite = song.id in favoritas
     var eligiendoLista by remember { mutableStateOf(false) }
     var editando by remember { mutableStateOf(false) }
-    val borrar = rememberBorrar(listOf(song), vm, onDismiss)
+    val borrar = rememberBorrar(listOf(song), vm, {}, onDismiss)
     if (borrar.activo) { borrar.Aviso(); return }
-    if (editando) { EditarCancion(song, vm, onDismiss); return }
-    if (eligiendoLista) { PlaylistPicker(vm, listOf(song), onDismiss) { onDismiss() }; return }
+    if (editando) { EditarCancion(song, vm, onDismiss) { editando = false }; return }
+    if (eligiendoLista) { PlaylistPicker(vm, listOf(song), { eligiendoLista = false }) { onDismiss() }; return }
     Hoja(onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

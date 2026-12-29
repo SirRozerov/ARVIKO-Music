@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -33,6 +33,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "es-w360dp-h800dp-xhdpi")
 class ListasTest {
+    // La regla v2, no la antigua: con aquella, al cargar una portada los efectos seguían en otro hilo mientras se medía la lista, y a veces fallaba.
     @get:Rule val regla = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication() as App
     private val dao get() = app.library.dao
@@ -51,7 +52,8 @@ class ListasTest {
     private fun ver(contenido: @Composable () -> Unit) = regla.setContent { ArvikoTheme { Box(Modifier.background(Black)) { contenido() } } }
 
     private fun esperar(que: String, cumple: () -> Boolean) = runCatching {
-        regla.waitUntil(8_000) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); cumple() }
+        // Compose avisa de los cambios por el hilo de la primera prueba, que ya no existe en las siguientes: hay que avisar a mano.
+        regla.waitUntil(8_000) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); cumple() }
     }.getOrElse { throw AssertionError("No pasó: $que; la lista está así: ${canciones()}", it) }
 
     private fun hay(texto: String) = regla.onAllNodesWithText(texto, substring = true).fetchSemanticsNodes().isNotEmpty()

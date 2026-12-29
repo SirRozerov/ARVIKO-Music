@@ -5,6 +5,9 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import org.arviko.music.data.Aspecto
+import org.arviko.music.data.Monedas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -27,6 +30,7 @@ data class Paleta(
     val texto: Color, val textoSuave: Color, val textoVacio: Color, val textoBoton: Color, val fuerte: Color, val icono: Color, val iconoTenue: Color,
     val oro: Color, val rojo: Color, val avisoFondo: Color, val avisoTexto: Color,
     val contenedor: Color, val sobreAcento: Color, val sobreContenedor: Color,
+    val claro: Boolean = false, val sobreBoton: Color = Color.White, val aspecto: Aspecto? = null,
 )
 
 internal fun contraste(a: Color, b: Color): Float {
@@ -39,6 +43,9 @@ private fun Color.hasta(meta: Color, sobre: Color, minimo: Float): Color {
     repeat(24) { if (contraste(c, sobre) >= minimo) return c; c = lerp(c, meta, 0.08f) }
     return c
 }
+
+/** El mismo color, aclarado u oscurecido lo justo para leerse sobre [fondo]. */
+internal fun Color.legibleSobre(fondo: Color, minimo: Float): Color = hasta(if (contraste(Color.White, fondo) >= contraste(Color.Black, fondo)) Color.White else Color.Black, fondo, minimo)
 
 /** Un fondo de pantalla puede dar un color casi blanco o casi negro: se corrige hasta que se vea sobre negro y aguante letra blanca. */
 internal fun acentoUsable(c: Color): Color = c.copy(alpha = 1f).hasta(Color.White, Color.Black, 3.2f).hasta(Color.Black, Color.White, 3.2f)
@@ -75,9 +82,9 @@ internal fun paletaDe(fondo: Fondo, principal: Color): Paleta {
     )
 }
 
-internal fun esquemaDe(p: Paleta): ColorScheme = darkColorScheme().copy(
+internal fun esquemaDe(p: Paleta): ColorScheme = (if (p.claro) lightColorScheme() else darkColorScheme()).copy(
     primary = p.acentoSuave, onPrimary = p.sobreAcento, primaryContainer = p.contenedor, onPrimaryContainer = p.sobreContenedor,
-    secondary = p.segundo, onSecondary = Color(0xFF00302C), secondaryContainer = p.acentoBajo, onSecondaryContainer = Color.White,
+    secondary = p.segundo, onSecondary = Color(0xFF00302C), secondaryContainer = p.acentoBajo, onSecondaryContainer = p.sobreBoton,
     tertiary = p.oro, onTertiary = Color(0xFF3A2600),
     background = p.fondo, onBackground = p.texto, surface = p.fondo, onSurface = p.texto, surfaceVariant = p.cardTop, onSurfaceVariant = p.textoSuave, surfaceTint = p.acentoSuave,
     surfaceContainerLowest = p.fondo, surfaceContainerLow = lerp(p.fondo, p.card, 0.6f), surfaceContainer = p.card, surfaceContainerHigh = p.cardHigh, surfaceContainerHighest = p.cardTop,
@@ -111,7 +118,10 @@ internal fun acentoElegido(): Color {
 internal fun paletaElegida(): Paleta {
     val fondo by Settings.fondo.collectAsState()
     val acento = acentoElegido()
-    return remember(fondo, acento) { paletaDe(fondo, acento) }
+    val prueba by Monedas.prueba.collectAsState()
+    val mio by Monedas.aspecto.collectAsState()
+    val aspecto = prueba?.aspecto ?: mio
+    return remember(fondo, acento, aspecto) { if (aspecto != null) paletaDe(aspecto) else paletaDe(fondo, acento) }
 }
 
 val Black: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.fondo
@@ -127,6 +137,7 @@ val ArvikoBlue: Color @Composable @ReadOnlyComposable get() = LocalPaleta.curren
 val ArvikoBlueLight: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.acentoClaro
 val ArvikoBlueSoft: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.acentoSuave
 val AzulHondo: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.acentoHondo
+val SobreBoton: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.sobreBoton
 val Cyan: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.segundo
 val Oro: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.oro
 val TextMain: Color @Composable @ReadOnlyComposable get() = LocalPaleta.current.texto

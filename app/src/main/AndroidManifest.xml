@@ -25,11 +25,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="ARVIKO Music"
         android:theme="@style/Theme.ArvikoMusic">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+        <activity android:name=".PantallaPrincipal" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <!-- Listas compartidas. Android abre la app directamente cuando la web tiene .well-known/assetlinks.json; si no, la página ofrece un botón con arviko-music. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -55,6 +51,133 @@
                 <data android:mimeType="application/x-flac" />
             </intent-filter>
         </activity>
+        <!-- El icono que se ve en el teléfono sale de uno de estos nombres. «.MainActivity» era la pantalla de entrada: si dejara de existir, a quien actualice se le borraría el acceso de su inicio. -->
+        <activity-alias android:name=".MainActivity" android:targetActivity=".PantallaPrincipal" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoVinilo" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_vinilo" android:roundIcon="@mipmap/icono_vinilo">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoCasete" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_casete" android:roundIcon="@mipmap/icono_casete">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoNeon" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_neon" android:roundIcon="@mipmap/icono_neon">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoTribal" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_tribal" android:roundIcon="@mipmap/icono_tribal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoGatito" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_gatito" android:roundIcon="@mipmap/icono_gatito">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoMalecon" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_malecon" android:roundIcon="@mipmap/icono_malecon">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoConsola" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_consola" android:roundIcon="@mipmap/icono_consola">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoAstronauta" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_astronauta" android:roundIcon="@mipmap/icono_astronauta">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoSelva" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_selva" android:roundIcon="@mipmap/icono_selva">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoReyDeOro" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_reydeoro" android:roundIcon="@mipmap/icono_reydeoro">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoCuaderno" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_cuaderno" android:roundIcon="@mipmap/icono_cuaderno">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoSuperheroe" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_superheroe" android:roundIcon="@mipmap/icono_superheroe">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoGuajiro" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_guajiro" android:roundIcon="@mipmap/icono_guajiro">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoFuego" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_fuego" android:roundIcon="@mipmap/icono_fuego">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoInvierno" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_invierno" android:roundIcon="@mipmap/icono_invierno">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoFantasma" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_fantasma" android:roundIcon="@mipmap/icono_fantasma">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoCalavera" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_calavera" android:roundIcon="@mipmap/icono_calavera">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoPirata" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_pirata" android:roundIcon="@mipmap/icono_pirata">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoPrimavera" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_primavera" android:roundIcon="@mipmap/icono_primavera">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconoLimpio" android:targetActivity=".PantallaPrincipal" android:enabled="false" android:exported="true" android:icon="@mipmap/icono_limpio" android:roundIcon="@mipmap/icono_limpio">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".video.VideoActivity"
             android:exported="true"
@@ -100,6 +223,10 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+        <service
+            android:name=".clip.ServicioClip"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

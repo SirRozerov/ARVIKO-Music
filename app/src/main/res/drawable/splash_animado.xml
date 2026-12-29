@@ -6,13 +6,13 @@
         <aapt:attr name="android:animation">
             <set>
                 <objectAnimator android:propertyName="translateY" android:duration="200" android:startOffset="60"
-                    android:valueFrom="26.32" android:valueTo="21.32" android:interpolator="@android:interpolator/decelerate_quad" />
+                    android:valueFrom="27.25" android:valueTo="22.25" android:interpolator="@android:interpolator/decelerate_quad" />
                 <objectAnimator android:propertyName="translateY" android:duration="200" android:startOffset="260"
-                    android:valueFrom="21.32" android:valueTo="26.32" android:interpolator="@android:interpolator/accelerate_quad" />
+                    android:valueFrom="22.25" android:valueTo="27.25" android:interpolator="@android:interpolator/accelerate_quad" />
                 <objectAnimator android:propertyName="translateY" android:duration="180" android:startOffset="480"
-                    android:valueFrom="26.32" android:valueTo="23.82" android:interpolator="@android:interpolator/decelerate_quad" />
+                    android:valueFrom="27.25" android:valueTo="24.75" android:interpolator="@android:interpolator/decelerate_quad" />
                 <objectAnimator android:propertyName="translateY" android:duration="180" android:startOffset="660"
-                    android:valueFrom="23.82" android:valueTo="26.32" android:interpolator="@android:interpolator/accelerate_quad" />
+                    android:valueFrom="24.75" android:valueTo="27.25" android:interpolator="@android:interpolator/accelerate_quad" />
             </set>
         </aapt:attr>
     </target>

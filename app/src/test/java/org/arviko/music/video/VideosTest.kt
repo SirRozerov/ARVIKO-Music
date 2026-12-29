@@ -142,6 +142,18 @@ class VideosFuncionesTest {
         assertEquals(listOf(3L, 1L), seguirViendo(lista, vistos).map { it.id })
     }
 
+    @Test fun unReelNoRecuerdaPorDondeIbaPeroSiQueSeVio() {
+        val memoria = Avances(RuntimeEnvironment.getApplication())
+        val reel = Video(60, "r.mp4", 60_000, 0, 100, 1080, 1920)
+        val normal = reel.copy(id = 61, ancho = 1920, alto = 1080)
+        for (v in listOf(reel, normal)) memoria.guardar(v, 30_000, 60_000)
+        assertEquals(null, memoria.de(reel))
+        assertEquals(30_000, memoria.de(normal)!!.arranque)
+        memoria.guardar(reel, 60_000, 60_000)
+        assertTrue(memoria.de(reel)!!.terminado)
+        assertEquals(0, memoria.de(reel)!!.arranque)
+    }
+
     @Test fun marcarVistoYNoVisto() {
         val memoria = Avances(RuntimeEnvironment.getApplication())
         val sinDuracion = video(50, "x.mp4", dura = 0)

@@ -73,6 +73,7 @@ fun rememberBorrar(songs: List<Song>, vm: MusicViewModel, alCancelar: () -> Unit
     val faltan = remember { ArrayDeque(songs) }
     val borradas = remember { mutableListOf<Song>() }
     val yaPedidas = remember { HashSet<Long>() }
+    fun cancelar() { activo = false; alCancelar() }
     fun terminar() {
         if (borradas.isNotEmpty()) vm.trasBorrar(borradas.toList())
         Toast.makeText(context, textoBorradas(songs, borradas.size), Toast.LENGTH_SHORT).show()
@@ -98,7 +99,7 @@ fun rememberBorrar(songs: List<Song>, vm: MusicViewModel, alCancelar: () -> Unit
     val permiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { si -> if (si) directo() else terminar() }
     return BorrarCancion(activo, { activo = true }) {
         if (!esperando) AlertDialog(
-            onDismissRequest = alCancelar, containerColor = CardHigh,
+            onDismissRequest = ::cancelar, containerColor = CardHigh,
             title = { Text(if (songs.size == 1) "¿Borrar esta canción?" else "¿Borrar ${songs.size} canciones?") },
             text = {
                 Text(
@@ -116,7 +117,7 @@ fun rememberBorrar(songs: List<Song>, vm: MusicViewModel, alCancelar: () -> Unit
                     }
                 }) { Text("Borrar", color = RojoAviso) }
             },
-            dismissButton = { TextButton(alCancelar) { Text("Cancelar") } },
+            dismissButton = { TextButton(::cancelar) { Text("Cancelar") } },
         )
     }
 }

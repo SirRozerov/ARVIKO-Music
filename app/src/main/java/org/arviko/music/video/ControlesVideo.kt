@@ -31,7 +31,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -124,19 +129,16 @@ internal fun escenaDelReproductor(sonando: Boolean, terminado: Boolean, conError
 private val SOBRE_IMAGEN = Color.Black.copy(alpha = 0.55f)
 private val ARRIBA_OSCURO = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent))
 private val ABAJO_OSCURO = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))
-// En un reel el título y los tiempos caen a media altura: con el degradado normal, sobre un video muy claro no se leían.
-private val ABAJO_DE_REEL = Brush.verticalGradient(0f to Color.Transparent, 0.2f to Color.Black.copy(alpha = 0.55f), 0.45f to Color.Black.copy(alpha = 0.72f), 1f to Color.Black.copy(alpha = 0.92f))
 
 @Composable
-private fun BoxScope.BarraDeArriba(e: EstadoVideo, a: AccionesVideo, conTitulo: Boolean, conFlotante: Boolean, onPanel: (Panel?) -> Unit) = Row(
+private fun BoxScope.BarraDeArriba(e: EstadoVideo, a: AccionesVideo, onPanel: (Panel?) -> Unit) = Row(
     Modifier.align(Alignment.TopCenter).fillMaxWidth().background(ARRIBA_OSCURO).windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 8.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     BotonVideo(Ico.Back, "Volver", onClick = a.volver)
-    if (conTitulo) Text(e.titulo, Modifier.weight(1f).padding(horizontal = 4.dp), color = Color.White, maxLines = if (ventanaBaja() || anchoUtil() < 250f) 1 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-    else Spacer(Modifier.weight(1f))
+    Text(e.titulo, Modifier.weight(1f).padding(horizontal = 4.dp), color = Color.White, maxLines = if (ventanaBaja() || anchoUtil() < 250f) 1 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
     BotonVideo(Ico.Candado, "Bloquear toques") { a.bloquear(true) }
-    if (conFlotante && e.puedeFlotar) BotonVideo(Ico.Flotante, "Ventana flotante", onClick = a.flotar)
+    if (e.puedeFlotar) BotonVideo(Ico.Flotante, "Ventana flotante", onClick = a.flotar)
     BotonVideo(Ico.MenuDots, "Más opciones") { onPanel(Panel.Mas) }
 }
 
@@ -146,7 +148,7 @@ internal fun ControlesEncima(e: EstadoVideo, posicion: () -> Long, a: AccionesVi
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // En pantallas muy bajas, encima de la barra taparía el +10.
         val introAbajo = maxHeight < 380.dp
-        BarraDeArriba(e, a, conTitulo = true, conFlotante = true, onPanel)
+        BarraDeArriba(e, a, onPanel)
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (anchoUtil() < 420f) 6.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonesDeMarcha(e, a, usando, sobreImagen = true)
         }
@@ -155,28 +157,37 @@ internal fun ControlesEncima(e: EstadoVideo, posicion: () -> Long, a: AccionesVi
             LineaConTiempos(e, posicion, a, usando, tiemposDebajo = false)
             FilaDeHerramientas(e, a, onPanel) {
                 BotonVideo(Ico.SalirCompleta, "Salir de pantalla completa") { a.completa(false); usando() }
-                if (!e.vertical) BotonRepetir(e, a, usando)
+                BotonRepetir(e, a, usando)
                 if (e.conIntro && introAbajo) BotonIntro(Modifier) { a.saltar(INTRO_MS); usando() }
             }
         }
     }
 }
 
-/** Botones sobre un video vertical que llena la pantalla. */
+/** Un reel no lleva botones: TalkBack hace lo mismo con acciones sobre la imagen. */
+internal fun Modifier.accionesDelReel(e: EstadoVideo, a: AccionesVideo, activas: Boolean, abrirMenu: () -> Unit): Modifier = if (!activas) this else semantics {
+    contentDescription = "Reel: ${e.titulo}"
+    stateDescription = if (e.sonando) "Reproduciendo" else "En pausa"
+    if (e.error == null) onClick(if (e.sonando) "Pausar" else "Reproducir") { a.pausar(); true }
+    onLongClick("Abrir las opciones") { abrirMenu(); true }
+    customActions = listOfNotNull(
+        if (e.haySiguiente) CustomAccessibilityAction("Video siguiente") { a.siguiente(); true } else null,
+        if (e.hayAnterior) CustomAccessibilityAction("Video anterior") { a.anterior(); true } else null,
+        CustomAccessibilityAction("Adelantar 10 segundos") { a.saltar(10_000); true },
+        CustomAccessibilityAction("Atrasar 10 segundos") { a.saltar(-10_000); true },
+        CustomAccessibilityAction("Volver") { a.volver(); true },
+    )
+}
+
+/** Sin esto, un reel en pausa parecía trabado. No es un botón: el toque lo recibe la imagen. */
 @Composable
-internal fun ControlesDeReel(e: EstadoVideo, posicion: () -> Long, a: AccionesVideo, onPanel: (Panel?) -> Unit, usando: () -> Unit) {
-    val baja = ventanaBaja()
-    Box(Modifier.fillMaxSize()) {
-        BarraDeArriba(e, a, conTitulo = false, conFlotante = false, onPanel)
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(ABAJO_DE_REEL).padding(start = 20.dp, end = 20.dp, top = if (baja) 8.dp else 56.dp, bottom = if (baja) 4.dp else 14.dp)) {
-            Text(e.titulo, color = Color.White, maxLines = if (baja) 1 else 2, overflow = TextOverflow.Ellipsis, style = if (baja) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge)
-            LineaConTiempos(e, posicion, a, usando, tiemposDebajo = !baja)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { BotonesDeMarcha(e, a, usando, sobreImagen = false) }
-            FilaDeHerramientas(e, a, onPanel) {
-                BotonVideo(Ico.Flotante, "Ventana flotante", activo = e.puedeFlotar, onClick = a.flotar)
-            }
-        }
-    }
+internal fun BoxScope.MarcaDePausa() = Icon(Ico.Play, null, Modifier.align(Alignment.Center).size(64.dp), tint = Color.White.copy(alpha = 0.55f))
+
+@Composable
+private fun MandosDelReel(e: EstadoVideo, posicion: () -> Long, a: AccionesVideo, onPanel: (Panel?) -> Unit) = Column(Modifier.padding(horizontal = 18.dp)) {
+    LineaConTiempos(e, posicion, a, {}, tiemposDebajo = !ventanaBaja())
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { BotonesDeMarcha(e, a, {}, sobreImagen = false, conPausa = false) }
+    FilaDeHerramientas(e, a, onPanel) { BotonVideo(Ico.Candado, "Bloquear toques") { a.bloquear(true) } }
 }
 
 /** Lo que dura casi cualquier intro de serie. Va aparte del +10 para no tocarlo por error. */
@@ -204,7 +215,7 @@ internal fun SiguienteCapitulo(titulo: String, faltan: Int, chico: Boolean, verY
     }
 }
 
-/** Escondidos los controles, en los verticales queda solo esta línea. */
+/** Lo único que se ve encima de un vertical. */
 @Composable
 internal fun BoxScope.LineaFina(duracion: Long, posicion: () -> Long) {
     val azul = ArvikoBlue
@@ -263,11 +274,11 @@ internal fun PanelDePie(e: EstadoVideo, posicion: () -> Long, a: AccionesVideo, 
 }
 
 @Composable
-private fun BotonesDeMarcha(e: EstadoVideo, a: AccionesVideo, usando: () -> Unit, sobreImagen: Boolean) {
+private fun BotonesDeMarcha(e: EstadoVideo, a: AccionesVideo, usando: () -> Unit, sobreImagen: Boolean, conPausa: Boolean = true) {
     val fondo = if (sobreImagen) Modifier.background(SOBRE_IMAGEN, CircleShape) else Modifier
     BotonSalto("−10", "Atrasar 10 segundos", sobreImagen) { a.saltar(-10_000); usando() }
     BotonVideo(Ico.Prev, "Video anterior", fondo, activo = e.hayAnterior) { a.anterior(); usando() }
-    Box(Modifier.size(66.dp).clip(CircleShape).background(ArvikoBlue).clickable { a.pausar(); usando() }, contentAlignment = Alignment.Center) {
+    if (conPausa) Box(Modifier.size(66.dp).clip(CircleShape).background(ArvikoBlue).clickable { a.pausar(); usando() }, contentAlignment = Alignment.Center) {
         Icon(if (e.sonando) Ico.Pause else Ico.Play, if (e.sonando) "Pausar" else "Reproducir", tint = Color.White, modifier = Modifier.size(26.dp))
     }
     BotonVideo(Ico.Next, "Video siguiente", fondo, activo = e.haySiguiente) { a.siguiente(); usando() }
@@ -344,7 +355,7 @@ private fun BarraVideo(valor: Float, total: Float, modifier: Modifier, alMover: 
 }
 
 @Composable
-internal fun PanelDeOpciones(panel: Panel, e: EstadoVideo, a: AccionesVideo, ajuste: Ajuste?, onPanel: (Panel?) -> Unit) {
+internal fun PanelDeOpciones(panel: Panel, e: EstadoVideo, a: AccionesVideo, ajuste: Ajuste?, posicion: () -> Long, onPanel: (Panel?) -> Unit) {
     val cerrar = { onPanel(null) }
     val opciones = when (panel) {
         Panel.Velocidad -> VELOCIDADES.map { v -> Opcion(nombreVelocidad(v), v == e.velocidad) { a.velocidad(v) } }
@@ -363,6 +374,7 @@ internal fun PanelDeOpciones(panel: Panel, e: EstadoVideo, a: AccionesVideo, aju
             if (e.propio) Opcion("Compartir", false, elegir = a.compartir) else null,
             Opcion("Guardar como música", elegir = a.musica),
             if (e.propio) Opcion("Detalles", false, elegir = a.detalles) else null,
+            if (e.vertical) Opcion("Salir del video", elegir = a.volver) else null,
             if (e.propio) Opcion("Borrar", false, peligro = true, elegir = a.borrar) else null,
         )
         Panel.Temporizador -> listOf(Opcion("Apagado", e.apagarEn == 0) { a.temporizador(0) }) + MINUTOS.map { m -> Opcion("$m minutos", e.apagarEn == m) { a.temporizador(m) } }
@@ -380,7 +392,9 @@ internal fun PanelDeOpciones(panel: Panel, e: EstadoVideo, a: AccionesVideo, aju
             Modifier.navigationBarsPadding().padding(8.dp).widthIn(max = if (porFila == 2) 640.dp else 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF141922))
                 .clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         ) {
-            Text(if (panel == Panel.Retraso) "${panel.titulo}: ${nombreRetraso(e.retrasoMs ?: 0)}" else panel.titulo, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color.White, style = MaterialTheme.typography.titleMedium)
+            val delReel = panel == Panel.Mas && e.vertical
+            Text(if (panel == Panel.Retraso) "${panel.titulo}: ${nombreRetraso(e.retrasoMs ?: 0)}" else if (delReel) e.titulo else panel.titulo, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            if (delReel) MandosDelReel(e, posicion, a, onPanel)
             if (opciones.isEmpty()) Text("Este video no trae otras pistas.", Modifier.padding(horizontal = 18.dp, vertical = 10.dp), color = Color.White.copy(alpha = 0.7f))
             opciones.chunked(porFila).forEach { fila -> Row {
                 fila.forEach { o -> Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable { o.elegir(); if (o.cierra) cerrar() }.padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

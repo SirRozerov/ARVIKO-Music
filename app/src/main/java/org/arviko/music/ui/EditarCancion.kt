@@ -39,14 +39,15 @@ import org.arviko.music.data.guardarFoto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditarCancion(song: Song, vm: MusicViewModel, onCerrar: () -> Unit) {
+fun EditarCancion(song: Song, vm: MusicViewModel, onHecho: (() -> Unit)? = null, onCerrar: () -> Unit) {
     val hoja = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val ambito = rememberCoroutineScope()
-    fun cerrar() { ambito.launch { hoja.hide() }.invokeOnCompletion { onCerrar() } }
+    fun cerrar(luego: () -> Unit = onCerrar) { ambito.launch { hoja.hide() }.invokeOnCompletion { luego() } }
+    val hecho = onHecho ?: onCerrar
     val ficha by produceState<FichaCancion?>(null, song.id) { value = vm.ficha(song) }
     Hoja(onCerrar, hoja, FondoFormulario) {
         ficha?.let { f ->
-            FormularioCancion(song, f, alCancelar = ::cerrar, alRestaurar = { vm.quitarCambios(song.id); cerrar() }) { cambio, letra -> vm.guardarCambios(cambio, letra); cerrar() }
+            FormularioCancion(song, f, alCancelar = { cerrar() }, alRestaurar = { vm.quitarCambios(song.id); cerrar(hecho) }) { cambio, letra -> vm.guardarCambios(cambio, letra); cerrar(hecho) }
         } ?: Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = ArvikoBlueLight) }
     }
 }

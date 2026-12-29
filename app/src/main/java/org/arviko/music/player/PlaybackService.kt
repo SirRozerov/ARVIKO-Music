@@ -51,12 +51,13 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         vivo = this
         val eq = EqProcessor()
+        senal = eq.senal
         val player = ExoPlayer.Builder(this, Renderers(this, eq))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             // Sin esto, en muchos teléfonos baratos la CPU se duerme con la pantalla apagada y la música da saltos.
             .setWakeMode(C.WAKE_MODE_LOCAL)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory { DefaultDataSource(this, FuenteTelegram { (application as App).telegram.escuchas.also { escuchas = it } }) }, org.arviko.music.telegram.lectoresDeAudio()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory { DefaultDataSource(this, FuenteTelegram { (application as App).telegram.escuchas.also { escuchas = it } }) }, org.arviko.music.clip.lectoresExactos()))
             .build()
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -98,7 +99,7 @@ class PlaybackService : MediaSessionService() {
         }
         setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().also { it.setSmallIcon(org.arviko.music.R.drawable.ic_notification) })
         val open = android.app.PendingIntent.getActivity(
-            this, 0, Intent(this, org.arviko.music.MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            this, 0, Intent(this, org.arviko.music.PantallaPrincipal::class.java), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val engine = SoundEngine(this, player, eq, ::crearDespedida).also { sound = it }
         engine.addListener(object : Player.Listener {
@@ -121,6 +122,7 @@ class PlaybackService : MediaSessionService() {
         .build()
 
     companion object {
+        private const val ENTRADA_MS = 500L
         private var vivo: PlaybackService? = null
 
         fun suenaSinGuardar() = vivo?.session?.player?.currentMediaItem?.mediaId?.startsWith("-") == true
@@ -181,7 +183,7 @@ class PlaybackService : MediaSessionService() {
     private val cancionActual = MutableStateFlow<Long?>(null)
 
     private val volumenDelTelefono = object : android.database.ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) = org.arviko.music.data.Volumen.sincronizar(this@PlaybackService)
+        override fun onChange(selfChange: Boolean) { org.arviko.music.data.Volumen.sincronizar(this@PlaybackService); contarMonedas() }
     }
 
     private var realce: android.media.audiofx.LoudnessEnhancer? = null
@@ -330,7 +332,22 @@ class PlaybackService : MediaSessionService() {
         val suena = p.isPlaying
         escucha.cambio(p.currentMediaItem?.takeIf { !it.sinGuardar }?.mediaId?.toLongOrNull(), suena, SystemClock.elapsedRealtime(), reinicio)
         aviso.removeCallbacks(tictac)
+        contarMonedas()
         if (suena) { aviso.postDelayed(tictac, 20_000); sound?.reproductor?.let(::guardarCola); largos?.anotarAhora() }
+    }
+
+    private var senal: SenalDeAudio? = null
+    private var sonaba = false
+    private val miraMonedas = Runnable { contarMonedas() }
+
+    private fun contarMonedas() {
+        val p = session?.player ?: return
+        aviso.removeCallbacks(miraMonedas)
+        if (p.isPlaying && !sonaba) senal?.alEmpezar()
+        sonaba = p.isPlaying
+        val como = oidoDe(this, p, sound?.reproductor?.volume ?: 1f, senal?.hay() != false)
+        org.arviko.music.data.Monedas.seOye("musica", como)
+        if (p.isPlaying) aviso.postDelayed(miraMonedas, if (como == org.arviko.music.data.Oido.EnSilencio) ENTRADA_MS else org.arviko.music.data.Monedas.CADA_MS)
     }
 
     private val aviso = Handler(Looper.getMainLooper())
@@ -345,7 +362,7 @@ class PlaybackService : MediaSessionService() {
             if (SystemClock.elapsedRealtime() - creadoEn < 1500) return
             if (nuevos.any { it.isSink }) org.arviko.music.data.Volumen.quitarExtra()
             val p = session?.player ?: return
-            if (org.arviko.music.video.videoALaVista || !debeArrancar(Settings.autoAuriculares.value, p.mediaItemCount > 0, p.isPlaying, nuevos.map { it.type }, Build.VERSION.SDK_INT)) return
+            if (org.arviko.music.video.videoALaVista || (application as App).musicaApartada || !debeArrancar(Settings.autoAuriculares.value, p.mediaItemCount > 0, p.isPlaying, nuevos.map { it.type }, Build.VERSION.SDK_INT)) return
             // El Bluetooth tarda un momento en llevarse el sonido; si se toca antes, sale por el altavoz.
             aviso.postDelayed({ if (!p.isPlaying) Util.handlePlayButtonAction(p) }, 900)
         }
@@ -379,6 +396,7 @@ class PlaybackService : MediaSessionService() {
         WidgetMusic.cambiarSuena(this, false)
         realce?.release(); realce = null
         escucha.cambio(null, false, SystemClock.elapsedRealtime())
+        org.arviko.music.data.Monedas.seOye("musica", org.arviko.music.data.Oido.Parado)
         getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(auriculares)
         aviso.removeCallbacksAndMessages(null)
         largos?.anotarAhora()

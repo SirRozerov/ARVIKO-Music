@@ -52,7 +52,7 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
     var abierta by rememberSaveable { mutableStateOf<String?>(null) }
     fun alternar(t: String) { abierta = if (abierta == t) null else t }
     Column {
-        BackHeader("Ajustes", onBack)
+        BackHeader("Ajustes", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             item { SettingsRow(Ico.Palette, "Apariencia", "Fondo negro u oscuro, color principal, modo cristal y teléfono lento") { onOpen(Dest.Apariencia) } }
             item {
@@ -150,6 +150,7 @@ fun Interruptor(encendido: Boolean, nombre: String? = null, alCambiar: (Boolean)
     val paso by animateFloatAsState(if (encendido) 1f else 0f, if (quieta) snap() else spring(0.6f, 520f), label = "interruptor")
     val fondo by animateColorAsState(if (encendido) ArvikoBlue else Riel, tween(if (quieta) 0 else 200), label = "fondo")
     val apagado = IconoClaro
+    val puesto = SobreBoton
     Box(
         Modifier.toggleable(encendido, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = alCambiar)
             .then(if (nombre != null) Modifier.semantics { contentDescription = nombre } else Modifier).size(width = 48.dp, height = 48.dp),
@@ -158,7 +159,7 @@ fun Interruptor(encendido: Boolean, nombre: String? = null, alCambiar: (Boolean)
         Box(Modifier.size(44.dp, 26.dp).drawBehind {
             drawRoundRect(fondo, cornerRadius = CornerRadius(size.height / 2))
             val radio = 10.dp.toPx()
-            drawCircle(if (encendido) Color.White else apagado, radio, Offset(13.dp.toPx() + 18.dp.toPx() * paso, size.height / 2))
+            drawCircle(if (encendido) puesto else apagado, radio, Offset(13.dp.toPx() + 18.dp.toPx() * paso, size.height / 2))
         })
     }
 }

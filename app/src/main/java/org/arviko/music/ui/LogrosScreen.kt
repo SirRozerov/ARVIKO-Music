@@ -59,7 +59,7 @@ fun LogrosScreen(vm: MusicViewModel, onBack: () -> Unit) {
         memoria.marcarVistos(logros)
     }
     Column {
-        BackHeader("Logros", onBack)
+        BackHeader("Logros", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val todos = logros.orEmpty()
             val (hechos, faltan) = todos.partition { it.hecho }
@@ -80,7 +80,7 @@ private fun FilaLogro(l: Logro, nuevo: Boolean, alCompartir: (() -> Unit)?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (anchoUtil() >= 220f) Box(Modifier.padding(end = 12.dp).size(38.dp).clip(CircleShape).background(if (l.hecho) ArvikoBlue else CardTop), contentAlignment = Alignment.Center) {
-            Icon(Ico.Star, null, tint = if (l.hecho) Color.White else TenueIcono, modifier = Modifier.size(19.dp))
+            Icon(Ico.Star, null, tint = if (l.hecho) SobreBoton else TenueIcono, modifier = Modifier.size(19.dp))
         }
         Column(Modifier.weight(1f)) {
             TextoQueCabe(l.titulo, MaterialTheme.typography.titleSmall, maxLineas = 2)

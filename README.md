@@ -46,6 +46,11 @@ anuncios y **todo se queda en tu teléfono**.
 <img src="docs/img/cola.png" width="200" alt="La Cola con el orden en que van a sonar y el botón para guardarla como lista">
 <img src="docs/img/carro.png" width="200" alt="Modo carro con botones muy grandes">
 
+<img src="docs/img/ajustar.png" width="200" alt="Ajustar la letra: un botón azul que se toca cuando cantan la línea">
+<img src="docs/img/compartir-video.png" width="200" alt="Compartir en video: el estilo, el trozo de la canción y lo que va a pesar">
+<img src="docs/img/tienda.png" width="200" alt="La Tienda, con iconos para la app que se canjean con monedas">
+<img src="docs/img/aspecto.png" width="200" alt="El reproductor con el aspecto Neón puesto">
+
 <img src="docs/img/numeros.png" width="200" alt="Lo más escuchado de la semana y los logros">
 <img src="docs/img/descargas.png" width="200" alt="Canciones nuevas de canales y grupos de Telegram">
 <img src="docs/img/compartir.png" width="200" alt="Una imagen con la portada y las líneas de la letra que elijas">
@@ -54,7 +59,7 @@ anuncios y **todo se queda en tu teléfono**.
 <img src="docs/img/video.png" width="200" alt="Un video con sus botones debajo y los demás de la carpeta">
 <img src="docs/img/reels.png" width="200" alt="Los videos verticales en su pestaña de Reels">
 
-<sub>Inicio · Reproductor · Letra · Pistas · Tus colores · Listas · Cola · Modo carro · Tus números · Descargas · Compartir canción · Videos · Reproductor de video · Reels.<br>
+<sub>Inicio · Reproductor · Letra · Pistas · Tus colores · Listas · Cola · Modo carro · Ajustar la letra · Compartir en video · Tienda · Aspecto Neón · Tus números · Descargas · Compartir canción · Videos · Reproductor de video · Reels.<br>
 <b>Imágenes ilustrativas</b>: las canciones, los artistas, las portadas, las letras, los canales y los videos son inventados.</sub>
 </div>
 
@@ -78,6 +83,22 @@ La mascota del proyecto te acompaña dentro de la app:
 <tr>
 <td width="50%" valign="top">
 
+**📱 Tu canción en foto o en video**<br>
+Elige el trozo, de 5 a 60 segundos, y uno de tres estilos. El video se hace en tu teléfono, sin
+internet, con la letra y los colores que tengas puestos.
+
+</td>
+<td width="50%" valign="top">
+
+**🪙 Monedas y Tienda**<br>
+Ganas una moneda por cada minuto que escuchas y la canjeas por 20 iconos y 12 aspectos para la
+app. Las monedas solo sirven dentro de la app: no se compran ni se venden.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 **🎵 Tu música, ordenada**<br>
 Canciones, artistas, álbumes, carpetas y listas. También hace listas solas: lo mejor del mes,
 lo que tenías olvidado y lo que todavía no has estrenado.
@@ -86,7 +107,8 @@ lo que tenías olvidado y lo que todavía no has estrenado.
 <td width="50%" valign="top">
 
 **🎤 Letras que siguen la canción**<br>
-Toca una línea y salta a esa parte. Comparte el trozo que más te gusta en una imagen.
+Toca una línea y salta a esa parte. Si va antes o después que la voz, la ajustas con un toque
+y queda guardada para esa canción.
 
 </td>
 </tr>
@@ -155,7 +177,7 @@ siguiente capítulo.
 También trae fondo oscuro o negro con diez colores, un widget para la pantalla de inicio,
 la opción de abrir audios desde tus archivos o WhatsApp, colores que salen de cada portada,
 un editor de título, artista y portada, audios largos que siguen por donde los dejaste y una copia
-de seguridad de tus listas, favoritas y números.
+de seguridad de tus listas, favoritas, números y monedas.
 
 <div align="center">
 <img src="docs/img/widget.png" width="420" alt="Widget de ARVIKO Music con la canción que suena y sus botones">
@@ -170,7 +192,7 @@ de seguridad de tus listas, favoritas y números.
 
 Para **actualizar**, instala la versión nueva encima: tus listas, favoritas y números se quedan.
 
-> ℹ️ Necesitas Android 8 o superior. La app pesa unos 23 MB.
+> ℹ️ Necesitas Android 8 o superior. La app pesa unos 24 MB.
 
 ### Si sale un aviso de Play Protect
 
@@ -202,7 +224,7 @@ instalar una actualización encima si la firma no coincide.
 |---|---|
 | **Música y audio** | Encontrar las canciones de tu teléfono. |
 | **Videos** | Solo si entras en Videos: verlos o guardar su sonido como música. |
-| **Notificaciones** | Los controles de reproducción y el avance de las descargas. |
+| **Notificaciones** | Los controles de reproducción, el avance de las descargas y los videos que creas para compartir. |
 | **Ajustes del sistema** | Solo si eliges «Usar como tono de llamada». |
 | **Internet** | Letras, Telegram, pasar canciones por Wi-Fi y el aviso de versión nueva. Para oír tu música no hace falta. |
 
@@ -223,6 +245,20 @@ Antes de escuchar canciones de un canal sin Wi-Fi, te avisa.
 </details>
 
 <details>
+<summary><b>¿Las monedas cuestan dinero?</b></summary>
+
+No. Se ganan escuchando y no se pueden comprar, vender ni cambiar por dinero. Solo sirven para
+cambiar el icono y el aspecto de la app.
+</details>
+
+<details>
+<summary><b>La letra va adelantada o atrasada</b></summary>
+
+Abre la letra, toca «Ajustar» y luego el botón azul justo cuando canten la línea. Se guarda solo
+para esa canción.
+</details>
+
+<details>
 <summary><b>No sale la letra de una canción</b></summary>
 
 LRCLIB no las tiene todas. Si el título o el artista están mal escritos, corrígelos con «Editar
@@ -232,8 +268,8 @@ canción» y vuelve a mirar.
 <details>
 <summary><b>Cambio de teléfono, ¿pierdo mis listas?</b></summary>
 
-No, si haces una copia: en Ajustes, «Copia de seguridad» guarda tus listas, favoritas y números en
-un archivo que abres en el teléfono nuevo. La música se copia aparte. El archivo no va cifrado, así
+No, si haces una copia: en Ajustes, «Copia de seguridad» guarda tus listas, favoritas, números y
+monedas en un archivo que abres en el teléfono nuevo. La música se copia aparte. El archivo no va cifrado, así
 que guárdalo en un sitio de confianza.
 </details>
 

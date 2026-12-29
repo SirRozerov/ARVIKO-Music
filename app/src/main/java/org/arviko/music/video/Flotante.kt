@@ -55,7 +55,11 @@ internal class PausaPorLlamada {
 internal fun pierdeElGiro(decodificador: String): Boolean = decodificador.startsWith("OMX.google.")
 
 @OptIn(UnstableApi::class)
-internal class DibujantesDeVideo(context: Context) : DefaultRenderersFactory(context) {
+internal class DibujantesDeVideo(context: Context, private val senal: org.arviko.music.player.SenalDeAudio) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
+        androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(arrayOf(org.arviko.music.player.MiraElSonido(senal))).build()
+
     override fun buildVideoRenderers(
         context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector, enableDecoderFallback: Boolean,
         eventHandler: Handler, eventListener: VideoRendererEventListener, allowedVideoJoiningTimeMs: Long, out: ArrayList<Renderer>,

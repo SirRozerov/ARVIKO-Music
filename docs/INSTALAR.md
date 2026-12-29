@@ -1,10 +1,10 @@
 # Cómo instalar ARVIKO Music (beta)
 
-Necesitas un teléfono Android 8 o más nuevo. La app pesa unos 23 MB.
+Necesitas un teléfono Android 8 o más nuevo. La app pesa unos 24 MB.
 
 ## 1. Pasa la APK al teléfono
 
-Te llega un archivo que se llama `ARVIKO-Music-0.11.0.apk`. Guárdalo en el teléfono (por Telegram, WhatsApp, cable o Bluetooth).
+Te llega un archivo que se llama `ARVIKO-Music-0.12.2.apk`. Guárdalo en el teléfono (por Telegram, WhatsApp, cable o Bluetooth).
 
 ## 2. Deja instalar apps de fuera de la tienda
 

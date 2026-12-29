@@ -26,7 +26,7 @@ fun AlbumsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack: () -> Unit)
     val songs by vm.songs.collectAsState()
     val albums = remember(songs) { org.arviko.music.data.albumesDe(songs) }
     Column {
-        BackHeader("Álbumes", onBack)
+        BackHeader("Álbumes", onBack = onBack)
         LazyVerticalGrid(GridCells.Adaptive(minOf(112 * letraGrande(), 190f).dp), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = finDeLista()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             itemsIndexed(albums, key = { _, a -> a.clave }) { i, a ->
                 val list = a.canciones
@@ -54,7 +54,7 @@ fun FoldersScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack: () -> Unit
     val songs by vm.songs.collectAsState()
     val folders = remember(songs) { songs.groupBy { it.path.substringBeforeLast('/', "") }.toList().sortedBy { it.first.lowercase() } }
     Column {
-        BackHeader("Carpetas", onBack)
+        BackHeader("Carpetas", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             items(folders, key = { it.first }) { (path, list) ->
                 Row(Modifier.fillMaxWidth().clip(FormaFila).background(Card).pulsable().clickable { onOpen(Dest.Folder(path)) }.padding(start = 7.dp, end = 14.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {

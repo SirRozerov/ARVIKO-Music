@@ -67,7 +67,7 @@ fun ImportScreen(vm: MusicViewModel, onBack: () -> Unit) {
     }
 
     Column {
-        BackHeader("Importar listas", onBack)
+        BackHeader("Importar listas", onBack = onBack)
         when {
             scanning -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -92,7 +92,7 @@ fun ImportScreen(vm: MusicViewModel, onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) ArvikoBlue else CardTop), contentAlignment = Alignment.Center) {
-                                if (on) Icon(Ico.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                if (on) Icon(Ico.Check, null, tint = SobreBoton, modifier = Modifier.size(16.dp))
                             }
                             Spacer(Modifier.width(14.dp))
                             Column {

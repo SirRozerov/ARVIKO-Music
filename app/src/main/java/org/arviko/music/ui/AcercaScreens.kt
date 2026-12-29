@@ -127,7 +127,7 @@ fun ActualizacionesScreen(onBack: () -> Unit) {
     val auto by Settings.updAuto.collectAsState()
     val soloWifi by Settings.updWifi.collectAsState()
     Column {
-        BackHeader("Actualizaciones", onBack)
+        BackHeader("Actualizaciones", onBack = onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TarjetaActualizar()
             SettingsSwitch(Ico.Clock, "Buscar al abrir la app", "Mira la web de ARVIKO; no envía datos tuyos", auto) { Settings.setUpdAuto(it) }

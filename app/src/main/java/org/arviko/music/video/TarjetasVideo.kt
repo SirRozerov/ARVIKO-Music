@@ -103,7 +103,7 @@ private fun BoxScope.MarcaDeElegido(elegido: Boolean) {
     Box(
         Modifier.align(Alignment.TopStart).padding(7.dp).size(22.dp).clip(CircleShape).background(if (elegido) ArvikoBlue else Color.Black.copy(alpha = 0.55f)).border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
         contentAlignment = Alignment.Center,
-    ) { if (elegido) Icon(Ico.Check, "Elegido", tint = Color.White, modifier = Modifier.size(14.dp)) }
+    ) { if (elegido) Icon(Ico.Check, "Elegido", tint = SobreBoton, modifier = Modifier.size(14.dp)) }
 }
 
 /** [elegido] es null fuera de la selección múltiple. */

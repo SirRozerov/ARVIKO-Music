@@ -43,7 +43,7 @@ fun BoxScope.BarraRapida(lista: LazyListState, filas: Int, letra: (Int) -> Strin
         val y = { if (agarrada) dedo else avance * recorrido }
         if (agarrada) letra(lista.firstVisibleItemIndex.coerceIn(0, filas - 1))?.let {
             Box(Modifier.offset { IntOffset(-64.dp.roundToPx(), y().roundToInt()) }.size(52.dp).background(ArvikoBlue, CircleShape), contentAlignment = Alignment.Center) {
-                Text(it, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text(it, color = SobreBoton, style = MaterialTheme.typography.headlineSmall)
             }
         }
         Box(

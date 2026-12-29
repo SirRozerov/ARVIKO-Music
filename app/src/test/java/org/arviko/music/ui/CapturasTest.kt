@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -228,6 +228,31 @@ class CapturasTest {
             val a = generateSequence(n) { it.parent }.first { androidx.compose.ui.semantics.SemanticsActions.OnClick in it.config }
             regla.runOnUiThread { a.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action?.invoke() }; esperar()
         }
+        if (System.getenv("TIENDA") != null) {
+            flujo<org.arviko.music.data.Cuenta>(org.arviko.music.data.Monedas, "_cuenta").value = org.arviko.music.data.Cuenta(1240 * 60_000L + 400 * 60_000L, mapOf("icono.Vinilo" to 250, "icono.Limpio" to 150), java.time.LocalDate.now().toEpochDay(), (1640 - 38) * 60_000L)
+            fun ver(d: Dest, n: String) { regla.runOnUiThread { vm.pila.clear(); vm.pila += d }; foto("tienda-$n") }
+            regla.runOnUiThread { vm.pila.clear() }; tocar("Inicio"); foto("tienda-inicio")
+            ver(Dest.Tienda, "iconos"); tocar("Aspectos"); foto("tienda-aspectos"); tocar("Míos"); foto("tienda-mios")
+            ver(Dest.VerPremio(org.arviko.music.data.Aspecto.Neon), "neon"); ver(Dest.VerPremio(org.arviko.music.data.Aspecto.OroNegro), "caro"); ver(Dest.VerPremio(org.arviko.music.data.IconoApp.Pirata), "pirata")
+            ver(Dest.Apariencia, "apariencia"); regla.runOnUiThread { vm.pila.clear() }
+            regla.runOnUiThread { vm.reproductorAbierto = true }; esperar(); flujo<Boolean>(org.arviko.music.data.Monedas, "_sinVolumen").value = true; foto("tienda-sin-volumen"); flujo<Boolean>(org.arviko.music.data.Monedas, "_sinVolumen").value = false
+            tocar("Compartir canción"); foto("clip-foto"); tocar("Video"); esperar(); foto("clip-elegir")
+            val taller = app.clips
+            flujo<org.arviko.music.clip.EstadoClip>(taller, "_estado").value = org.arviko.music.clip.EstadoClip.Creando(1, 0.64f); foto("clip-creando")
+            flujo<org.arviko.music.clip.EstadoClip>(taller, "_estado").value = org.arviko.music.clip.EstadoClip.Listo(1, "Café con lluvia", File(app.cacheDir, "x.mp4"), 30_000, org.arviko.music.clip.FormaClip.Vertical); foto("clip-listo")
+            return
+        }
+        // ASPECTOS=1 saca los 12 aspectos y el de siempre en las pantallas donde más cambian, y nada más.
+        if (System.getenv("ASPECTOS") != null) {
+            for (a in listOf<org.arviko.music.data.Aspecto?>(null) + org.arviko.music.data.Aspecto.entries) {
+                flujo<org.arviko.music.data.Aspecto?>(org.arviko.music.data.Monedas, "_aspecto").value = a
+                for (t in listOf("Inicio", "Pistas")) { tocar(t); foto("aspecto-$a-$t") }
+                regla.runOnUiThread { vm.reproductorAbierto = true }; foto("aspecto-$a-reproductor"); estado.value = estado.value.copy(isPlaying = false); foto("aspecto-$a-duerme"); estado.value = estado.value.copy(isPlaying = true); regla.runOnUiThread { vm.reproductorAbierto = false }; esperar()
+                regla.runOnUiThread { vm.pila.clear(); vm.pila += Dest.Settings }; foto("aspecto-$a-ajustes"); regla.runOnUiThread { vm.pila.clear() }; esperar()
+            }
+            flujo<org.arviko.music.data.Aspecto?>(org.arviko.music.data.Monedas, "_aspecto").value = null
+            return
+        }
         for (t in listOf("Inicio", "Pistas", "Artistas", "Listas", "Descargas")) { tocar(t); foto(t) }
         tocar("Pistas"); tocar("Más opciones"); foto("menu-cancion"); tocar("Editar canción"); foto("editar"); tocar("Cancelar"); esperar()
         vm.pila.clear(); regla.runOnUiThread { vm.reproductorAbierto = true }
@@ -236,7 +261,7 @@ class CapturasTest {
         regla.runOnUiThread { vm.reproductorAbierto = false }
         for (i in 1..5) { regla.mainClock.advanceTimeBy(64); foto("cierra-$i", quieta = false) }
         esperar(); foto("cerrado"); regla.runOnUiThread { vm.reproductorAbierto = true }; esperar()
-        foto("reproductor"); tocar("Letra"); foto("letra"); tocar("Cerrar"); tocar("Compartir canción"); foto("compartir")
+        foto("reproductor"); tocar("Letra"); foto("letra"); tocar("Ajustar"); foto("ajustar"); tocar("Listo"); tocar("Cerrar"); tocar("Compartir canción"); foto("compartir")
         regla.runOnUiThread { vm.reproductorAbierto = false }; esperar()
         org.arviko.music.data.Settings.setColoresPortada(false); regla.runOnUiThread { vm.reproductorAbierto = true }; foto("reproductor-negro"); org.arviko.music.data.Settings.setColoresPortada(true)
         regla.runOnUiThread { vm.reproductorAbierto = false }; esperar()

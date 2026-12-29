@@ -77,7 +77,7 @@ fun ListaRecibidaScreen(vm: MusicViewModel, lista: ListaCompartida, onAbrir: (De
     val ambito = rememberCoroutineScope()
     val tengo = mias.orEmpty().filterNotNull()
     Column {
-        BackHeader("Lista compartida", onBack)
+        BackHeader("Lista compartida", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

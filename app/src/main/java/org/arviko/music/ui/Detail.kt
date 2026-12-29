@@ -30,6 +30,8 @@ sealed interface Dest {
     data object Repetidas : Dest
     data object Compartir : Dest
     data object Apariencia : Dest
+    data object Tienda : Dest
+    data class VerPremio(val premio: org.arviko.music.data.Premio) : Dest
     data object Actualizaciones : Dest
     data class Resumen(val periodo: org.arviko.music.data.Periodo) : Dest
     data class Album(val name: String, val ids: Set<Long>) : Dest
@@ -82,7 +84,7 @@ fun DetailScreen(dest: Dest, vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack:
     val lado = if (anchoUtil() < 280f) 64.dp else 92.dp
     val cabecera: @Composable () -> Unit = {
         Column {
-            BackHeader("", onBack)
+            BackHeader("", onBack = onBack)
             Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (dest is Dest.Artist) CoverArtDe(list, lado, androidx.compose.foundation.shape.CircleShape)
                 else Collage(list, lado, androidx.compose.foundation.shape.RoundedCornerShape(16.dp), playlist?.coverPath)

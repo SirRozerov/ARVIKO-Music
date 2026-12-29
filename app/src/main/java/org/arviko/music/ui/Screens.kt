@@ -50,7 +50,7 @@ fun HomeScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
 
     LazyColumn(contentPadding = PaddingValues(bottom = finDeLista())) {
         item {
-            Cabecera("ARVIKO Music", subtitulo = plural(songs.size, "canción", "canciones") + " contigo", mascota = true) { BuscarYAjustes(onOpen) }
+            Cabecera("ARVIKO Music", subtitulo = plural(songs.size, "canción", "canciones") + " contigo", mascota = true) { SaldoDeMonedas { onOpen(Dest.Tienda) }; BuscarYAjustes(onOpen) }
             TresBotones(
                 listOf(
                     Boton("Mezclar", Ico.Shuffle, principal = true) { if (songs.isNotEmpty()) vm.player.play(songs.shuffled(), 0) },
@@ -62,6 +62,7 @@ fun HomeScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit) {
         }
         item {
             TarjetaVersionNueva()
+            TarjetaMonedas { onOpen(Dest.Tienda) }
             TusNumerosCard(vm) { onOpen(Dest.Resumen(it)) }
         }
         if (songs.isEmpty()) item { EmptyState(Ico.Note, "No encontré música en el teléfono. Copia canciones y vuelve a abrir la app.", mood = MascotMood.Searching) }
@@ -375,7 +376,7 @@ fun QueueScreen(vm: MusicViewModel, onBack: () -> Unit) {
         },
     )
     CabeceraQueSeVa({
-        BackHeader("Cola", onBack)
+        BackHeader("Cola", onBack = onBack)
         if (player.queueIds.isEmpty()) Text("La cola está vacía. Toca una canción para llenarla, o mantén una pulsada y elige «Añadir al final de la cola».", color = TextSoft, modifier = Modifier.padding(24.dp))
         else Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${player.puesto + 1}/${player.queueIds.size} • ${formatTotal(totalMs)}" + if (player.shuffle) " • Mezcla activada" else "", color = TextSoft)

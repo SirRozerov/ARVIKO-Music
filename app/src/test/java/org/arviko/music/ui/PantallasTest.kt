@@ -103,7 +103,22 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
     private val sesion = kotlinx.coroutines.flow.MutableStateFlow<EstadoSesion>(EstadoSesion.PideTelefono)
 
     private fun nodos(n: SemanticsNode): Sequence<SemanticsNode> = sequence { yield(n); n.children.forEach { yieldAll(nodos(it)) } }
-    private fun raices() = regla.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+    // Robolectric tira lo que quede pendiente al acabar una prueba, y con eso Compose deja de avisar de los cambios en las siguientes: hay que avisar a mano.
+    private fun avisar() {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        regla.runOnUiThread { medirPendiente() }
+    }
+
+    // Por lo mismo, un diálogo puede quedarse sin volver a dibujarse y con una medida a medias, y la prueba lo espera para siempre. Si la pantalla midiera sin parar seguiría pendiente y fallaría igual.
+    private fun medirPendiente() {
+        val ventanas = Class.forName("android.view.WindowManagerGlobal").let { c -> c.getDeclaredField("mViews").apply { isAccessible = true }.get(c.getMethod("getInstance").invoke(null)) } as List<*>
+        fun baja(v: android.view.View) {
+            if (v is androidx.compose.ui.platform.ViewRootForTest && v.hasPendingMeasureOrLayout) v.measureAndLayoutForTest()
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) baja(v.getChildAt(i))
+        }
+        ventanas.toList().forEach { baja(it as android.view.View) }
+    }
+    private fun raices() = avisar().let { regla.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes() }
     private fun texto(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
     private fun textoDentro(n: SemanticsNode) = nodos(n).map(::texto).firstOrNull { it.isNotBlank() }.orEmpty()
     private fun desplaza(n: SemanticsNode, horizontal: Boolean): Boolean {
@@ -160,7 +175,7 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
         }
     }
 
-    private fun esperar(ms: Long = 900) { repeat(3) { shadowOf(android.os.Looper.getMainLooper()).idle(); regla.mainClock.advanceTimeBy(ms / 3) } }
+    private fun esperar(ms: Long = 900) { repeat(3) { avisar(); shadowOf(android.os.Looper.getMainLooper()).idle(); regla.mainClock.advanceTimeBy(ms / 3) } }
 
     /** Baja por la pantalla hasta el final, mirando cada tramo; al final lo último debe quedar por encima de la barra flotante. */
     private fun recorrer(pantalla: String) {
@@ -195,6 +210,25 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
         regla.runOnUiThread { a.config[SemanticsActions.OnClick].action?.invoke() }
         esperar()
         return true
+    }
+
+    private fun tiendaYVideo(vm: MusicViewModel) {
+        flujo<org.arviko.music.data.Cuenta>(org.arviko.music.data.Monedas, "_cuenta").value = org.arviko.music.data.Cuenta(1640 * 60_000L, mapOf("icono.Vinilo" to 250), java.time.LocalDate.now().toEpochDay(), 1602 * 60_000L)
+        for ((nombre, d) in listOf("tienda" to Dest.Tienda, "aspecto" to Dest.VerPremio(org.arviko.music.data.Aspecto.Neon), "aspecto-caro" to Dest.VerPremio(org.arviko.music.data.Aspecto.OroNegro), "icono" to Dest.VerPremio(org.arviko.music.data.IconoApp.Pirata))) {
+            vm.pila.clear(); vm.pila += d; esperar(); recorrer("20-$nombre")
+            if (d == Dest.Tienda) for (t in listOf("Aspectos", "Míos")) { vm.pila.clear(); esperar(300); vm.pila += d; esperar(); if (tocar(t)) recorrer("20-tienda-$t") else fallos += "no sale «$t»" }
+        }
+        vm.pila.clear(); vm.reproductorAbierto = true; esperar(1500)
+        val sinVolumen = flujo<Boolean>(org.arviko.music.data.Monedas, "_sinVolumen")
+        sinVolumen.value = true; esperar(); recorrer("05-sin-volumen"); sinVolumen.value = false; esperar()
+        if (!tocar("Compartir canción")) fallos += "no sale «Compartir canción»"
+        if (tocar("Video")) recorrer("20-video-elegir") else fallos += "no sale «Video»"
+        val estado = flujo<org.arviko.music.clip.EstadoClip>(app.clips, "_estado")
+        flujo<Bitmap?>(app.clips, "_muestra").value = Bitmap.createBitmap(90, 160, Bitmap.Config.ARGB_8888).also { it.eraseColor(android.graphics.Color.RED) }
+        estado.value = org.arviko.music.clip.EstadoClip.Creando(1, 0.64f); esperar(); recorrer("20-video-creando")
+        estado.value = org.arviko.music.clip.EstadoClip.Listo(1, "Canción", File(app.cacheDir, "x.mp4"), 30_000, org.arviko.music.clip.FormaClip.Vertical); esperar(); recorrer("20-video-listo")
+        estado.value = org.arviko.music.clip.EstadoClip.Eligiendo
+        regla.runOnUiThread { vm.reproductorAbierto = false }; esperar(1500)
     }
 
     @Test fun todasLasPantallas() {
@@ -262,11 +296,11 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
                         }
                         14 -> org.arviko.music.video.ListaDeVideos(org.arviko.music.video.VistaVideos(app), org.arviko.music.video.AccesoVideos.Nada, null, emptyMap(), org.arviko.music.video.AccionesLista())
                         16 -> org.arviko.music.video.ControlesEncima(viendo, { 65_000 }, org.arviko.music.video.AccionesVideo(), {}, {})
-                        26 -> org.arviko.music.video.ControlesDeReel(viendo, { 65_000 }, org.arviko.music.video.AccionesVideo(), {}, {})
+                        26 -> org.arviko.music.video.PanelDeOpciones(org.arviko.music.video.Panel.Mas, viendo.copy(vertical = true, conIntro = false), org.arviko.music.video.AccionesVideo(), org.arviko.music.video.Ajuste.Rellenar, { 65_000 }) {}
                         27 -> Column { Box(Modifier.fillMaxWidth().height(minOf(200, alto / 3).dp)) { EsquinasDelVideo(org.arviko.music.video.AccionesVideo()) }
                             org.arviko.music.video.PanelDePie(viendo, { 65_000 }, org.arviko.music.video.AccionesVideo(), {}) { items(enVideos.size) { org.arviko.music.video.FilaVideo(enVideos[it], null, null, emptyList(), {}, null) } } }
                         17, 18, 22 -> org.arviko.music.video.PanelDeOpciones(if (capa == 17) org.arviko.music.video.Panel.Subtitulos else if (capa == 18) org.arviko.music.video.Panel.Velocidad else org.arviko.music.video.Panel.Mas,
-                            viendo, org.arviko.music.video.AccionesVideo(), org.arviko.music.video.Ajuste.Ajustar) {}
+                            viendo, org.arviko.music.video.AccionesVideo(), org.arviko.music.video.Ajuste.Ajustar, { 65_000 }) {}
                         19 -> org.arviko.music.video.BotonDesbloquear {}
                         12 -> { Column { for (p in listOf(null, Progreso.Esperando, Progreso.Bajando(1, 3), Progreso.Fallo("x"))) { androidx.compose.foundation.layout.Row { BotonBajar(p, false, false) {}; BotonBajar(p, false, true) {} } }; BotonBajar(null, true, false) {} } }
                         9 -> { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { FilaAnuncio(AnuncioTg(1, 1, "Canal de recetas cubanas", "Aprende a hacer congrí, ropa vieja y yuca con mojo desde tu casa.", "Ver canal", "https://t.me/x", "Recetas S.A.", false, null), {}, {}) } }
@@ -277,6 +311,9 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
         esperar(); recorrer("01-bienvenida-1")
         tocar("Empezar"); recorrer("01-bienvenida-2")
         capa = 1; esperar(1500)
+        tiendaYVideo(vm)
+        // NUEVO=1 se queda en la tienda y en compartir en video.
+        if (System.getenv("NUEVO") != null) { assertTrue(fallos.joinToString("\n"), fallos.isEmpty()); return }
         for (t in listOf("Inicio", "Pistas", "Artistas", "Listas", "Descargas")) { tocar(t); recorrer("02-$t") }
         tocar("Pistas")
         if (tocar("Más opciones")) { recorrer("03-menu-de-cancion"); tocar("Seleccionar varias"); revisar("03-seleccion"); foto("03-seleccion"); tocar("Cancelar") }

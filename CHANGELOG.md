@@ -1,5 +1,27 @@
 # Cambios
 
+## 0.12.2
+
+Junta todo lo nuevo desde la 0.11.0.
+
+- Compartir canción: ahora eliges «Foto» o «Video». El video se hace en tu teléfono, sin internet, vertical o cuadrado.
+- Compartir en video: tres estilos (Tu reproductor, Letra grande y Disco que gira). La app recuerda el que usas.
+- Compartir en video: dura lo que quieras, de 5 a 60 segundos, y oyes el trozo en bucle mientras lo eliges. Arrastra la ventana o sus bordes, o toca una línea de la letra para empezar ahí. Con los botones ajustas de segundo en segundo, y si los mantienes pulsados van más rápido.
+- Compartir en video: puedes añadir un texto tuyo de hasta 60 letras, y ves cuánto pesará antes de crearlo.
+- Compartir en video: mientras se crea puedes usar otra app o apagar la pantalla. Sigue solo, con un aviso que dice cuánto lleva.
+- La foto y el video toman los colores del aspecto que tengas puesto, y se pueden guardar en la galería.
+- Ajustar la letra: si va antes o después que la voz, abre la letra, toca «Ajustar» y toca el botón azul cuando canten la línea. Queda guardado solo para esa canción, y sale igual en la foto y en el video.
+- Letra: al saltar a otra parte de una canción MP3, la letra podía quedar adelantada o atrasada. Ahora cae en su sitio.
+- Letra: se respeta la corrección de tiempo que traen algunas letras.
+- Monedas: ganas una por cada minuto de música o video que escuchas de verdad. Con el volumen en cero o en pausa no cuentan.
+- Tienda: 20 iconos y 12 aspectos que se canjean con monedas, nunca con dinero. Los aspectos se pueden probar 1 minuto antes.
+- Copia de seguridad: ahora lleva también tus monedas, lo que canjeaste y los ajustes de letra.
+- ARVIKO: el audífono derecho va pegado a la cabeza en todos sus gestos y en el icono de la app.
+- Reels: la imagen queda limpia, sin botones encima. Un toque pausa y mantener pulsado abre las opciones.
+- Editar canción y Añadir a una lista, desde el reproductor: si mientras tanto empieza otra canción, la hoja se queda con la tuya y no pierdes lo escrito.
+- Menú de una canción: «atrás» desde Editar, Añadir a una lista o Borrar vuelve al menú.
+- Guardar como música: los videos con 3 o 5 canales de sonido ya no pierden la voz del centro.
+
 ## 0.11.0
 
 - Videos: botón en Inicio con los videos del teléfono, cuánto llevas visto de cada uno y un reproductor que sigue donde lo dejaste.

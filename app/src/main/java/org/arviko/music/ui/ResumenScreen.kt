@@ -68,7 +68,7 @@ fun ResumenScreen(vm: MusicViewModel, inicial: Periodo, onLogros: () -> Unit, on
     var periodo by remember { mutableStateOf(inicial) }
     val r = rememberResumen(vm, periodo)
     Column {
-        BackHeader("Tus números", onBack)
+        BackHeader("Tus números", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             item {
                 Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

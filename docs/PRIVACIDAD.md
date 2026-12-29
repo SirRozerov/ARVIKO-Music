@@ -8,7 +8,7 @@ ARVIKO Music no tiene cuentas ni estadísticas, y ARVIKO no pone publicidad. No 
 
 ## Permisos
 
-Música: para encontrar las canciones del teléfono. Videos: solo si entras en Videos, para verlos o guardar su sonido como música; no salen del teléfono. Avisos: para los controles de reproducción y las descargas. Ajustes del sistema: solo si eliges «Usar como tono de llamada».
+Música: para encontrar las canciones del teléfono. Videos: solo si entras en Videos, para verlos o guardar su sonido como música; no salen del teléfono. Avisos: para los controles de reproducción, las descargas y los videos que creas para compartir. Ajustes del sistema: solo si eliges «Usar como tono de llamada».
 
 ## Audios que abres desde otra app
 
@@ -36,7 +36,7 @@ La imagen y el enlace llevan el nombre de la lista y los nombres de sus cancione
 
 ## Copia de seguridad
 
-Es un archivo sin cifrar que se guarda donde tú elijas. Lleva tus listas, favoritas, historial, letras y cambios, no las canciones. Guárdalo en un sitio de confianza.
+Es un archivo sin cifrar que se guarda donde tú elijas. Lleva tus listas, favoritas, historial, letras, cambios y monedas, no las canciones. Guárdalo en un sitio de confianza.
 
 ## Actualizaciones
 

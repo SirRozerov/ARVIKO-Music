@@ -25,7 +25,7 @@ fun LicenciasScreen(onBack: () -> Unit) {
     val credito = viendo
     if (credito != null) { TextoDeLicencia(credito) { viendo = null }; return }
     Column {
-        BackHeader("Créditos y licencias", onBack)
+        BackHeader("Créditos y licencias", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             item { Text("ARVIKO Music funciona gracias al trabajo de estas personas y proyectos.", Modifier.padding(horizontal = 6.dp, vertical = 6.dp), color = TextSoft) }
             items(CREDITOS, key = { it.nombre }) { c -> SettingsRow(Ico.Note, c.nombre, "${c.para}\n${c.licencia}") { viendo = c } }
@@ -40,7 +40,7 @@ private fun TextoDeLicencia(c: Credito, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) { runCatching { context.assets.open("licencias/${c.archivo}").bufferedReader().readText().split(Regex("\n\\s*\n")) }.getOrDefault(emptyList()) }
     }
     Column {
-        BackHeader(c.nombre, onBack)
+        BackHeader(c.nombre, onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text(c.autor, style = MaterialTheme.typography.titleSmall) }
             if (c.nota.isNotEmpty()) item { Text(c.nota, color = TextSoft, style = MaterialTheme.typography.bodyMedium) }

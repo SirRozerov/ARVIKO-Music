@@ -91,7 +91,7 @@ private val VerdeConectado = Color(0xFF4ADE9A)
 
 @Composable
 internal fun EstadoTelegram(c: Conexion, modifier: Modifier = Modifier) {
-    val color = when (c) { Conexion.Conectado -> VerdeConectado; Conexion.Conectando -> Oro; Conexion.SinConexion -> RojoAviso; Conexion.SesionCerrada -> TextSoft }
+    val color = when (c) { Conexion.Conectado -> VerdeConectado.legibleSobre(Black, 3.2f); Conexion.Conectando -> Oro; Conexion.SinConexion -> RojoAviso; Conexion.SesionCerrada -> TextSoft }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(7.dp).background(color, androidx.compose.foundation.shape.CircleShape))
         Text(c.texto, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
@@ -103,8 +103,8 @@ private fun TarjetaAzul(titulo: String, boton: String, animo: MascotMood, detall
     Box(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(16.dp)).background(ArvikoBlue).aparecer(0)) {
         if (!estrecha()) Mascot(animo, 96.dp, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp).offset(y = 9.dp))
         Column(Modifier.padding(start = 16.dp, end = if (estrecha()) 16.dp else 116.dp, top = 13.dp, bottom = 7.dp)) {
-            TextoQueCabe(titulo, MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp), color = Color.White, maxLineas = 2)
-            if (detalle != null) Text(detalle, Modifier.padding(top = 2.dp), color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
+            TextoQueCabe(titulo, MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp), color = SobreBoton, maxLineas = 2)
+            if (detalle != null) Text(detalle, Modifier.padding(top = 2.dp), color = SobreBoton.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
             Button(
                 alTocar, Modifier.padding(top = 4.dp).heightIn(min = 34.dp).pulsable(), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = androidx.compose.ui.graphics.lerp(ArvikoBlue, Color.Black, 0.4f)),
@@ -127,7 +127,7 @@ private fun FilaGrupo(vm: TelegramViewModel, f: FichaChat, nuevas: Int, modifier
         }
         if (nuevas > 0) Text(
             plural(nuevas, "nueva", "nuevas"), Modifier.background(ArvikoBlue, RoundedCornerShape(11.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
-            color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), maxLines = 1, softWrap = false,
+            color = SobreBoton, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp), maxLines = 1, softWrap = false,
         ) else Icon(Ico.ArrowRight, null, tint = TextSoft, modifier = Modifier.size(16.dp))
     }
 }

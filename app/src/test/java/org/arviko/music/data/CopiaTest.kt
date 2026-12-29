@@ -87,6 +87,20 @@ class CopiaTest {
         lib.db.close()
     }
 
+    @Test fun elAjusteDeLaLetraViajaEnLaCopia() = runBlocking {
+        val lib = biblioteca("letras")
+        lib.dao.addFavorite(Favorite(7, 1234))
+        Letras.guardar(app, 7, "[00:05]Ojalá"); Letras.ajustar(app, 7, 1_500)
+        val zip = ByteArrayOutputStream().also { Copia(app, lib).escribir(it, viejas) }.toByteArray()
+        fun borrar() = File(app.filesDir, "letras").deleteRecursively()
+        suspend fun leer(): Long { Copia(app, lib).leer(ByteArrayInputStream(zip), nuevas); return Letras.ajuste(app, 101) }
+        borrar(); assertEquals(1_500, leer())
+        borrar(); Letras.guardar(app, 101, "[00:05]Ojalá"); assertEquals(1_500, leer())
+        Letras.ajustar(app, 101, -200); assertEquals(-200, leer())
+        borrar(); Letras.guardar(app, 101, "[00:06]Otra"); assertEquals(0, leer())
+        lib.db.close()
+    }
+
     @Test fun losArchivosMalosSeRechazanSinTocarNada() = runBlocking {
         val zip = llena()
         val lib = biblioteca("letras")

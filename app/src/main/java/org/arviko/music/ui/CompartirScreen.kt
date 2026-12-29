@@ -40,7 +40,7 @@ fun CompartirScreen(vm: CompartirViewModel, music: MusicViewModel, onDescargas: 
     DisposableEffect(envio is Envio.Activo) { vista.keepScreenOn = envio is Envio.Activo; onDispose { vista.keepScreenOn = false } }
 
     CabeceraQueSeVa({
-        BackHeader(if (parte == LA_APP) "Pasar la app sin internet" else "Pasar canciones sin internet", onBack)
+        BackHeader(if (parte == LA_APP) "Pasar la app sin internet" else "Pasar canciones sin internet", onBack = onBack)
         FlowRow(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Enviar", parte == ENVIAR) { ir(ENVIAR) }
             Pill("Recibir", parte == RECIBIR) { ir(RECIBIR) }
@@ -140,7 +140,7 @@ private fun ElegirCanciones(vm: CompartirViewModel, music: MusicViewModel, error
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Riel), contentAlignment = Alignment.Center) {
-                        if (elegida) Icon(Ico.Check, "Elegida", tint = Color.White, modifier = Modifier.size(14.dp))
+                        if (elegida) Icon(Ico.Check, "Elegida", tint = SobreBoton, modifier = Modifier.size(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
@@ -214,7 +214,7 @@ private fun Recibir(vm: CompartirViewModel, onDescargas: () -> Unit) {
                 ) {
                     if (ya) Icon(Ico.Check, "Ya la tienes", tint = ArvikoBlueSoft, modifier = Modifier.padding(end = 14.dp).size(22.dp))
                     else Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Riel), contentAlignment = Alignment.Center) {
-                        if (elegida) Icon(Ico.Check, "Elegida", tint = Color.White, modifier = Modifier.size(14.dp))
+                        if (elegida) Icon(Ico.Check, "Elegida", tint = SobreBoton, modifier = Modifier.size(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         Text(a.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)

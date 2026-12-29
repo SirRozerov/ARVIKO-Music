@@ -49,6 +49,7 @@ internal fun textoDeCopia(r: ResultadoCopia): String {
         r.favoritas.takeIf { it > 0 }?.let { plural(it, "favorita", "favoritas") },
         r.reproducciones.takeIf { it > 0 }?.let { plural(it, "reproducción", "reproducciones") },
         r.cambios.takeIf { it > 0 }?.let { plural(it, "canción editada", "canciones editadas") },
+        r.monedas.takeIf { it > 0 }?.let { plural(it, "moneda", "monedas") },
     )
     val base = if (sumado.isEmpty()) "Ya tenías todo lo que se pudo recuperar." else "Recuperé ${sumado.joinToString(", ")}."
     return base + if (r.faltan > 0) "\n\n${if (r.faltan == 1) "Una canción de la copia no está" else "${r.faltan} canciones de la copia no están"} en este teléfono. Cuando las tengas, recupera la copia otra vez y se añaden." else ""

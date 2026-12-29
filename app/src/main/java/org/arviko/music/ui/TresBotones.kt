@@ -34,7 +34,7 @@ fun TresBotones(botones: List<Boton>, modifier: Modifier = Modifier) {
 private fun UnBoton(b: Boton, modifier: Modifier, encima: Boolean) {
     Button(
         b.alTocar, modifier.heightIn(min = if (encima) 56.dp else 48.dp).pulsable(), shape = RoundedCornerShape(12.dp),
-        colors = if (b.principal) ButtonDefaults.buttonColors(containerColor = ArvikoBlue, contentColor = Color.White) else ButtonDefaults.buttonColors(containerColor = CardHigh, contentColor = TextoBoton),
+        colors = if (b.principal) ButtonDefaults.buttonColors(containerColor = ArvikoBlue, contentColor = SobreBoton) else ButtonDefaults.buttonColors(containerColor = CardHigh, contentColor = TextoBoton),
         contentPadding = PaddingValues(horizontal = if (encima) 4.dp else 6.dp, vertical = 6.dp),
     ) {
         if (encima) Column(horizontalAlignment = Alignment.CenterHorizontally) {

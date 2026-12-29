@@ -70,8 +70,8 @@ android {
         applicationId = "app.arviko.music"
         minSdk = 26
         targetSdk = 36
-        versionCode = 113
-        versionName = "0.11.0"
+        versionCode = 116
+        versionName = "0.12.2"
 
         val locales = Properties().apply {
             providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull?.let { load(it.reader()) }

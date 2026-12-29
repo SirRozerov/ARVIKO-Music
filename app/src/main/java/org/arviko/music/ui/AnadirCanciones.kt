@@ -31,7 +31,7 @@ fun AnadirCancionesScreen(vm: MusicViewModel, listaId: Long, onBack: () -> Unit)
     val vistas = remember(conTexto, q) { conTexto.filter { q in it.second }.map { it.first } }
 
     CabeceraQueSeVa({
-        BackHeader(if (nombre.isBlank()) "Añadir canciones" else "Añadir a «$nombre»", onBack)
+        BackHeader(if (nombre.isBlank()) "Añadir canciones" else "Añadir a «$nombre»", onBack = onBack)
         CampoTexto(
             busca, { busca = it }, if (anchoUtil() < 330f) "Buscar" else "Buscar canción o artista", Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp), Ico.Search,
             alFinal = { if (busca.isNotEmpty()) IconButton({ busca = "" }) { Icon(Ico.Close, "Borrar", tint = TextSoft, modifier = Modifier.size(18.dp)) } },

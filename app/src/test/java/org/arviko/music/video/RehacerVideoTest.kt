@@ -3,13 +3,17 @@ package org.arviko.music.video
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import org.arviko.music.player.PlaybackService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,8 +61,18 @@ class RehacerVideoTest {
         assertEquals(false, jugador(rehacer(sonando = false).second).playWhenReady)
     }
 
+    // Sin un video de verdad el reproductor queda en error, y ahí Media3 convierte cualquier toque en «volver a cargar».
+    private fun ponerListo(a: VideoActivity) {
+        val real = ReflectionHelpers.getField<ExoPlayer>(a, "player")
+        val listo = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ExoPlayer::class.java)) { _, m, args ->
+            if (m.name == "getPlaybackState") Player.STATE_READY else m.invoke(real, *(args ?: emptyArray()))
+        }
+        ReflectionHelpers.setField(a, "player", listo)
+    }
+
     private fun abrirReel(): VideoActivity {
         val a = rehacer(sonando = true).second
+        ponerListo(a)
         // El video de mentira ya falló al abrirse, y con un fallo no salen los botones.
         ReflectionHelpers.callInstanceMethod<Unit>(a, "setEstado", ClassParameter.from(EstadoVideo::class.java, EstadoVideo(titulo = "Reel")))
         medir(a, 720, 1280)
@@ -77,12 +91,55 @@ class RehacerVideoTest {
         assertEquals(Player.REPEAT_MODE_OFF, jugador(a).repeatMode)
     }
 
-    @Test fun losBotonesDeUnReelSalenSoloAlTocar() {
-        abrirReel()
-        regla.onNodeWithContentDescription("Más opciones").assertDoesNotExist()
-        regla.onRoot().performTouchInput { click(center) }
+    private val imagen get() = regla.onNodeWithContentDescription("Reel: Reel")
+
+    @Test fun unToqueEnUnReelPausaYOtroSigueSinSacarBotones() {
+        val a = abrirReel()
+        assertEquals(true, jugador(a).playWhenReady)
+        imagen.performTouchInput { click(center) }
         regla.mainClock.advanceTimeBy(1_000)
-        regla.onNodeWithContentDescription("Más opciones").assertExists()
-        regla.onNodeWithContentDescription("Repetir este video").assertDoesNotExist()
+        assertEquals(false, jugador(a).playWhenReady)
+        regla.onNodeWithContentDescription("Más opciones").assertDoesNotExist()
+        regla.onNodeWithContentDescription("Pausar").assertDoesNotExist()
+        imagen.performTouchInput { click(center) }
+        regla.mainClock.advanceTimeBy(1_000)
+        assertEquals(true, jugador(a).playWhenReady)
+    }
+
+    @Test fun mantenerPresionadoAbreElMenuCompletoSinPausar() {
+        val a = abrirReel()
+        imagen.performTouchInput { longClick(center) }
+        regla.mainClock.advanceTimeBy(1_000)
+        assertEquals("mantener no pausa", true, jugador(a).playWhenReady)
+        for (n in listOf("Barra del video", "Atrasar 10 segundos", "Adelantar 10 segundos", "Video anterior", "Video siguiente", "Subtítulos", "Pista de sonido", "Velocidad", "Bloquear toques"))
+            regla.onNodeWithContentDescription(n).assertExists(n)
+        for (n in listOf("Imagen: llenar pantalla", "Girar la pantalla", "Temporizador para apagar", "Guardar como música", "Salir del video"))
+            regla.onNodeWithText(n).assertExists(n)
+        regla.onNodeWithText("Repetir este video").assertDoesNotExist()
+    }
+
+    @Test fun conTalkBackSePuedePausarYAbrirElMenu() {
+        val a = abrirReel()
+        imagen.performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(false, jugador(a).playWhenReady)
+        val extras = imagen.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Adelantar 10 segundos", "Atrasar 10 segundos", "Volver"), extras)
+        imagen.performSemanticsAction(SemanticsActions.OnLongClick)
+        regla.onNodeWithText("Salir del video").assertExists()
+    }
+
+    @Test fun deUnReelNoSeGuardaPorDondeIbaYDeUnVideoNormalSi() {
+        val a = abrirReel()
+        val v = ReflectionHelpers.callInstanceMethod<List<Video>>(a, "getVideos").single()
+        val memoria = Avances(a)
+        ReflectionHelpers.setField(a, "listo", true)
+        jugador(a).seekTo(40_000)
+        memoria.guardar(v, 30_000, 100_000)
+        medir(a, 720, 1280)
+        assertEquals("se vuelve al inicio al saber que es un reel", 0L, jugador(a).currentPosition)
+        assertEquals(null, memoria.de(v))
+        memoria.guardar(v, 30_000, 100_000)
+        medir(a, 1280, 720)
+        assertEquals(30_000L, memoria.de(v)!!.posicion)
     }
 }

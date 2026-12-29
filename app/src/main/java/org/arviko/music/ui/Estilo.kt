@@ -29,8 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 
-val FormaCaja = RoundedCornerShape(14.dp)
-val FormaFila = RoundedCornerShape(12.dp)
 
 @Composable
 fun IconoMarca(icono: ImageVector, modifier: Modifier = Modifier, lado: Int = 34) {
@@ -71,8 +69,8 @@ fun BotonPildora(texto: String, modifier: Modifier = Modifier, icono: ImageVecto
             .clickable(onClick = alTocar).padding(horizontal = 18.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icono != null) { Icon(icono, null, tint = if (contorno) Fuerte else Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-        TextoQueCabe(texto, MaterialTheme.typography.labelLarge, color = if (contorno) Fuerte else Color.White, textAlign = TextAlign.Center)
+        if (icono != null) { Icon(icono, null, tint = if (contorno) Fuerte else SobreBoton, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+        TextoQueCabe(texto, MaterialTheme.typography.labelLarge, color = if (contorno) Fuerte else SobreBoton, textAlign = TextAlign.Center)
     }
 }
 
@@ -129,7 +127,7 @@ fun BarraPestanas(pestanas: List<Pair<String, ImageVector>>, elegida: Int, alEle
         Row {
             pestanas.forEachIndexed { i, (nombre, icono) ->
                 val activa = i == elegida
-                val color by animateColorAsState(if (activa) Color.White else if (vidrio) TextoBoton else TextSoft, tween(200), label = "color")
+                val color by animateColorAsState(if (activa) SobreBoton else if (vidrio) TextoBoton else TextSoft, tween(200), label = "color")
                 Column(
                     Modifier.width(ancho).heightIn(min = alto).clickable(remember { MutableInteractionSource() }, null) { alElegir(i) }.padding(top = arriba),
                     horizontalAlignment = Alignment.CenterHorizontally,

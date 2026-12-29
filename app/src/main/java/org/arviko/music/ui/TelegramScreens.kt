@@ -70,7 +70,7 @@ fun TelegramScreen(vm: TelegramViewModel, onOpenChat: (ChatTg) -> Unit, onBack: 
     val sesion by vm.tg.sesion.collectAsState()
     LaunchedEffect(sesion::class) { if (vm.finEsperaMs.value <= System.currentTimeMillis()) vm.limpiarError() }
     Column {
-        BackHeader("Telegram", onBack)
+        BackHeader("Telegram", onBack = onBack)
         AvisoBanner(vm)
         when (val s = sesion) {
             EstadoSesion.Iniciando, EstadoSesion.Cerrando -> Cargando(if (s == EstadoSesion.Cerrando) "Cerrando sesión…" else "Conectando…")
@@ -376,7 +376,7 @@ internal fun AvatarChat(vm: TelegramViewModel, chat: ChatTg, tam: Dp) {
     val b = rememberFileBitmap(ruta, px)
     Box(Modifier.size(tam).clip(CircleShape).background(ArvikoBlue), contentAlignment = Alignment.Center) {
         if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text(inicialDe(chat.titulo), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+        else Text(inicialDe(chat.titulo), color = SobreBoton, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -458,7 +458,7 @@ fun ChatAudiosScreen(vm: TelegramViewModel, chatId: Long, titulo: String, onBack
 
     Escuchador(vm) { escuchar -> Descargador(vm) { pedir ->
         CabeceraQueSeVa({
-            BackHeader(titulo, onBack)
+            BackHeader(titulo, onBack = onBack)
             AvisoBanner(vm)
             if (aBajar.isNotEmpty()) BarraDeElegidas(aBajar, { pedir(aBajar) }, { vm.elegidas.value = emptySet() })
         }) {
@@ -559,7 +559,7 @@ fun FilaAudio(
         if (eligiendo) {
             if (yaDescargada) Icon(Ico.Check, "Ya descargada", tint = Cyan, modifier = Modifier.padding(end = 10.dp).size(24.dp))
             else Box(Modifier.padding(end = 10.dp).size(24.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else CardTop), contentAlignment = Alignment.Center) {
-                if (elegida) Icon(Ico.Check, "Elegida", tint = Color.White, modifier = Modifier.size(16.dp))
+                if (elegida) Icon(Ico.Check, "Elegida", tint = SobreBoton, modifier = Modifier.size(16.dp))
             }
         }
         if (anchoUtil() >= 220f) { PortadaArchivo(audio.portadaRuta, 42.dp, RoundedCornerShape(9.dp)); Spacer(Modifier.width(12.dp)) }
@@ -620,7 +620,7 @@ internal fun BotonBajar(progreso: Progreso?, ya: Boolean, chico: Boolean, alToca
         }
         return
     }
-    val tinta = if (sePuede) Color.White else ArvikoBlueSoft
+    val tinta = if (sePuede) SobreBoton else ArvikoBlueSoft
     Row(
         Modifier.padding(start = 10.dp).heightIn(min = 48.dp).widthIn(min = 48.dp).clip(CircleShape).background(if (sePuede) ArvikoBlue else AzulHondo).clickable(enabled = sePuede, onClick = alTocar).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
@@ -703,16 +703,16 @@ private fun ResultadosRevision(vm: TelegramViewModel, r: Revision.Resultados) {
                     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(ArvikoBlue).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                TextoQueCabe("¡Hay canciones nuevas!", MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold, maxLineas = 3)
+                                TextoQueCabe("¡Hay canciones nuevas!", MaterialTheme.typography.titleLarge, color = SobreBoton, fontWeight = FontWeight.Bold, maxLineas = 3)
                                 Text(
                                     "${plural(todas.size, "canción nueva", "canciones nuevas")} en ${plural(canalesConNovedades, "chat", "chats")}. Elige cuáles quieres bajar.",
-                                    color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodyMedium,
+                                    color = SobreBoton.copy(alpha = 0.88f), style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
                             MascotTocable(MascotMood.Celebrate, if (estrecha()) 56.dp else 84.dp)
                         }
                         TextButton({ vm.elegidasRevision.value = todas.map { claveDe(it) }.filter { it !in ya }.toSet() }, Modifier.padding(top = 4.dp)) {
-                            Text("Elegir todas", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Elegir todas", color = SobreBoton, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

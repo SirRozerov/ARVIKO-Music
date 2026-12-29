@@ -62,6 +62,13 @@ object Settings {
     private val _seguirLargos = MutableStateFlow(true)
     val seguirLargos: StateFlow<Boolean> = _seguirLargos
 
+    private val _estiloClip = MutableStateFlow(org.arviko.music.clip.EstiloClip.Reproductor)
+    val estiloClip: StateFlow<org.arviko.music.clip.EstiloClip> = _estiloClip
+    private val _formaClip = MutableStateFlow(org.arviko.music.clip.FormaClip.Vertical)
+    val formaClip: StateFlow<org.arviko.music.clip.FormaClip> = _formaClip
+    private val _duraClip = MutableStateFlow(30_000L)
+    val duraClip: StateFlow<Long> = _duraClip
+
     private val _autoAuriculares = MutableStateFlow(false)
     val autoAuriculares: StateFlow<Boolean> = _autoAuriculares
     private val _oldPhone = MutableStateFlow(false)
@@ -106,6 +113,9 @@ object Settings {
         _lyricsWifi.value = prefs.getBoolean("lyricsWifi", true)
         _updAuto.value = prefs.getBoolean("updAuto", true)
         _updWifi.value = prefs.getBoolean("updWifi", true)
+        _estiloClip.value = org.arviko.music.clip.EstiloClip.entries.firstOrNull { it.name == prefs.getString("estiloClip", null) } ?: org.arviko.music.clip.EstiloClip.Reproductor
+        _formaClip.value = org.arviko.music.clip.FormaClip.entries.firstOrNull { it.name == prefs.getString("formaClip", null) } ?: org.arviko.music.clip.FormaClip.Vertical
+        _duraClip.value = prefs.getLong("duraClip", 30_000L)
         _oldPhone.value = prefs.getBoolean("oldPhone", false)
         _seguirLargos.value = prefs.getBoolean("seguirLargos", true)
         _autoAuriculares.value = prefs.getBoolean("autoAuriculares", false)
@@ -141,6 +151,9 @@ object Settings {
     fun setSeguirLargos(v: Boolean) { _seguirLargos.value = v; prefs.edit().putBoolean("seguirLargos", v).apply() }
     fun setAutoAuriculares(v: Boolean) { _autoAuriculares.value = v; prefs.edit().putBoolean("autoAuriculares", v).apply() }
     fun setDescargasSoloWifi(v: Boolean) { _descargasSoloWifi.value = v; prefs.edit().putBoolean("descargasSoloWifi", v).apply() }
+    fun setEstiloClip(v: org.arviko.music.clip.EstiloClip) { _estiloClip.value = v; prefs.edit().putString("estiloClip", v.name).apply() }
+    fun setFormaClip(v: org.arviko.music.clip.FormaClip) { _formaClip.value = v; prefs.edit().putString("formaClip", v.name).apply() }
+    fun setDuraClip(v: Long) { _duraClip.value = v; prefs.edit().putLong("duraClip", v).apply() }
     fun setOldPhone(v: Boolean) { _oldPhone.value = v; prefs.edit().putBoolean("oldPhone", v).apply() }
     fun setLyricsAuto(v: Boolean) { _lyricsAuto.value = v; prefs.edit().putBoolean("lyricsAuto", v).apply() }
     fun setLyricsWifi(v: Boolean) { _lyricsWifi.value = v; prefs.edit().putBoolean("lyricsWifi", v).apply() }

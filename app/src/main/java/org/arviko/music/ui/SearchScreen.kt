@@ -39,7 +39,7 @@ fun SearchScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack: () -> Unit)
     var showAllTracks by remember { mutableStateOf(false) }
 
     CabeceraQueSeVa({
-        BackHeader("Buscar", onBack)
+        BackHeader("Buscar", onBack = onBack)
         CampoTexto(
             query, { query = it; showAllTracks = false }, if (anchoUtil() < 200f) "Buscar" else if (anchoUtil() < 330f) "Buscar música" else "Canciones, artistas, álbumes, listas",
             Modifier.fillMaxWidth().padding(horizontal = 14.dp), Ico.Search, alFinal = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Ico.Close, "Borrar", tint = TextSoft, modifier = Modifier.size(18.dp)) } },

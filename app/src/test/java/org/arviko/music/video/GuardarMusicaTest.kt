@@ -5,7 +5,7 @@ import android.content.ContentValues
 import android.database.MatrixCursor
 import android.net.Uri
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import org.arviko.music.data.DeVideos
 import org.arviko.music.data.Scanner
 import org.arviko.music.data.Settings
@@ -77,6 +77,8 @@ class GuardarMusicaTest {
         assertEquals(0, soloTraseroDerecho[0].toInt())
         assertTrue(soloTraseroDerecho[1] > 0)
         assertEquals(Short.MAX_VALUE, aDosCanales(ShortArray(6) { Short.MAX_VALUE }, 6, 1)[0])
+        for (canales in listOf(3, 5)) aDosCanales(ShortArray(canales) { if (it == 2) 10_000 else 0 }, canales, 1).forEach { assertTrue("la voz del centro con $canales canales", it > 3_000) }
+        aDosCanales(shortArrayOf(0, 0, 0, 0, 10_000), 5, 1).let { assertEquals(0, it[0].toInt()); assertTrue(it[1] > 3_000) }
     }
 
     @Test fun elSonidoDeEstudioSeReduceParaElCodificador() {
