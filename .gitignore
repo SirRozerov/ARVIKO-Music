@@ -33,3 +33,7 @@ docs/referencias/*.mp4
 *.pem
 *.key
 *.kdbx
+/muestras/
+
+# TDLib de PC, solo para probar en Waydroid. Nunca se publica.
+/prueba-waydroid/

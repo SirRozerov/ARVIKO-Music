@@ -10,13 +10,17 @@ ARVIKO Music es un reproductor para la música que tienes en tu teléfono. No tr
 
 Es sin costo. No tiene compras dentro ni anuncios de ARVIKO. En algunos canales verás los anuncios que pone Telegram.
 
+## Monedas
+
+Se ganan escuchando o con un código de regalo, y solo sirven dentro de la app. No tienen valor en dinero: no se compran, no se venden ni se cambian por dinero.
+
 ## Tu música
 
 Usa la app con música que tengas derecho a escuchar, guardar o pasar a otros. Tú eres responsable de lo que bajas, compartes y copias, y de respetar los derechos de autor.
 
 ## Telegram
 
-Conectar Telegram es opcional. La app usa la API de Telegram, pero es independiente: no es de Telegram ni está respaldada por Telegram. Necesitas tu propia cuenta, tener la edad mínima que Telegram pide en tu país y cumplir sus términos. ARVIKO no escribe mensajes, no se une a canales y no guarda ni pone lo que un canal protege. Escuchar sin descargar también gasta datos.
+Conectar Telegram es opcional. La app usa la API de Telegram, pero es independiente: no es de Telegram ni está respaldada por Telegram. Necesitas tu propia cuenta, tener la edad mínima que Telegram pide en tu país y cumplir sus términos. ARVIKO no escribe mensajes, solo se une a un canal si tocas «Unirme al canal» y no guarda ni pone lo que un canal protege. Escuchar sin descargar también gasta datos.
 
 ## En el carro
 

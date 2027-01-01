@@ -39,7 +39,7 @@ object Abiertas {
         if (uri.scheme != "content" || uri.authority.orEmpty().substringAfterLast('@').startsWith(context.packageName)) return@withContext null
         if (biblioteca.songs.value.isEmpty()) runCatching { biblioteca.refresh() }
         val (nombre, tamano) = datos(context, uri)
-        enBiblioteca(context, uri, nombre, tamano, biblioteca.songs.value)?.let { return@withContext it }
+        enBiblioteca(context, uri, nombre, tamano, biblioteca.songs.value + biblioteca.ocultas.value)?.let { return@withContext it }
         copiar(context, uri, nombre, tamano)
     }
 

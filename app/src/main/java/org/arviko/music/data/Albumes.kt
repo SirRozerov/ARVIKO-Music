@@ -5,7 +5,7 @@ const val SIN_ALBUM = "Sin álbum"
 class Album(val nombre: String, val canciones: List<Song>) {
     val ids: Set<Long> = canciones.mapTo(HashSet()) { it.id }
     val artista: String = canciones.distinctBy { claveDeArtista(it.artist) }.singleOrNull()?.artist ?: "Varios artistas"
-    val clave: String get() = "$nombre#${canciones.minOf { it.id }}"
+    val clave: String = "$nombre#${canciones.minOf { it.id }}"
 }
 
 private val INVITADOS = Regex("\\s*[,;/&]\\s*|\\s+(?:feat|ft)\\.?\\s+", RegexOption.IGNORE_CASE)
@@ -21,7 +21,7 @@ private val TITULO_DE_TODOS = Regex(
  */
 fun albumesDe(songs: List<Song>): List<Album> = songs.groupBy { it.album.ifBlank { SIN_ALBUM } }
     .flatMap { (nombre, suyas) -> if (nombre == SIN_ALBUM) listOf(Album(nombre, suyas)) else separar(nombre, suyas).map { Album(nombre, it) } }
-    .sortedWith(compareBy({ it.nombre.lowercase() }, { it.artista.lowercase() }))
+    .alfabetico { it.artista }.alfabetico { it.nombre }
 
 private fun separar(nombre: String, songs: List<Song>): List<List<Song>> {
     class Grupo(val senas: MutableSet<Any>, val canciones: MutableList<Song>)
@@ -40,13 +40,11 @@ private fun separar(nombre: String, songs: List<Song>): List<List<Song>> {
 private fun sonVarios(nombre: String, mismoNumero: List<Song>): Boolean {
     val porArtista = mismoNumero.groupBy(::principal)
     if (porArtista.size < 2) return false
-    if (TITULO_DE_TODOS.matches(sinTildes(nombre))) return true
+    if (TITULO_DE_TODOS.matches(sinTildes(nombre).trim())) return true
     // Dos artistas con su propia pista 1 no caben en un disco. A un recopilatorio de dos discos también le pasa, pero trae casi una canción por artista.
     if (mismoNumero.size < porArtista.size * 2) return false
     return porArtista.values.flatMap { suyas -> suyas.map { it.pista }.filter { it > 0 }.distinct() }.let { it.size != it.distinct().size }
 }
-
-private fun sinTildes(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
 
 private fun principal(s: Song) = claveDeArtista(s.artist.split(INVITADOS, 2).first())
 

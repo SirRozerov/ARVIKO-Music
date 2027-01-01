@@ -7,9 +7,10 @@ y dentro de la app, en Ajustes → Acerca de.
 | Componente | Uso en ARVIKO Music | Licencia | Fuente |
 |---|---|---|---|
 | Solar Icon Set (480 Design) | Iconos, estilos Bold y Broken, pasados al formato de la app. Los de compartir, nube y carro son de ARVIKO | Creative Commons BY 4.0 | https://github.com/480-Design/Solar-Icon-Set |
-| Inter (The Inter Project Authors) | Letra de la app | SIL Open Font License 1.1 | https://github.com/rsms/inter |
-| Tilt Neon, New Rocker, Baloo 2, Oleo Script, VT323, Righteous, Limelight, Exo 2, Cinzel, Patrick Hand y Bangers | Títulos de los aspectos de la Tienda, recortadas y con otro nombre interno. Autores en `ofl-1.1-letras.txt` | SIL Open Font License 1.1 | https://github.com/google/fonts |
+| Inter (The Inter Project Authors) | Letra de la app, recortada (sin los tamaños y adornos que la app no usa) | SIL Open Font License 1.1 | https://github.com/rsms/inter |
+| Tilt Neon, New Rocker, Baloo 2, Oleo Script, VT323, Righteous, Limelight, Exo 2, Cinzel, Patrick Hand, Bangers, Audiowide, Creepster, Fredoka, Great Vibes, Lobster, Pacifico, Pixelify Sans, Playfair Display, Poiret One, Sail, Shrikhand y Titan One | Títulos de los aspectos y letras de la Tienda, recortadas y con otro nombre interno. Autores en `ofl-1.1-letras.txt` | SIL Open Font License 1.1 | https://github.com/google/fonts |
 | Chewy (Sideshow, Font Diner) | Títulos del aspecto Selva, recortada y con otro nombre interno | Apache License 2.0 | https://github.com/google/fonts |
+| Special Elite (Astigmatic) y Permanent Marker (Font Diner) | Letras «Máquina de escribir» y «Urbana», recortadas y con otro nombre interno | Apache License 2.0 | https://github.com/google/fonts |
 | AndroidX, Jetpack Compose y Media3 | Pantallas, reproductor y datos guardados | Apache License 2.0 | https://developer.android.com/jetpack |
 | Kotlin y kotlinx.coroutines | Lenguaje | Apache License 2.0 | https://kotlinlang.org |
 | Guava | Piezas que usa el reproductor | Apache License 2.0 | https://github.com/google/guava |

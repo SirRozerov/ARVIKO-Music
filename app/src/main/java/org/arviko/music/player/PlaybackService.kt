@@ -57,14 +57,13 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             // Sin esto, en muchos teléfonos baratos la CPU se duerme con la pantalla apagada y la música da saltos.
             .setWakeMode(C.WAKE_MODE_LOCAL)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory { DefaultDataSource(this, FuenteTelegram { (application as App).telegram.escuchas.also { escuchas = it } }) }, org.arviko.music.clip.lectoresExactos()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory { DefaultDataSource(this, FuenteDeFuera(FuenteTelegram { (application as App).telegram.escuchas.also { escuchas = it } }) { CacheDeMuestras.fuente(this) }) }, org.arviko.music.clip.lectoresExactos()))
             .build()
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 contarEscucha(reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
                 // Repetir la lista es lo normal en la app, pero una nota de voz suelta sonaría sin parar.
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && player.repeatMode == Player.REPEAT_MODE_ALL && mediaItem?.mediaId?.toLongOrNull()?.let(org.arviko.music.data.Abiertas::es) == true) player.pause()
-                mediaItem?.mediaId?.toLongOrNull()?.let(org.arviko.music.telegram.SinGuardar::audio)?.let { (application as App).telegram.seVieron(listOf(it)) }
                 // Con la pantalla apagada Android duerme también el Wi-Fi.
                 player.setWakeMode(if (mediaItem?.sinGuardar == true) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
             }
@@ -102,6 +101,7 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, org.arviko.music.PantallaPrincipal::class.java), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val engine = SoundEngine(this, player, eq, ::crearDespedida).also { sound = it }
+        engine.recorridoDeCola = ::sacarOrdenDeCola
         engine.addListener(object : Player.Listener {
             override fun onEvents(p: Player, events: Player.Events) {
                 if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
@@ -129,11 +129,18 @@ class PlaybackService : MediaSessionService() {
 
         fun repetir(modo: Int) { vivo?.session?.player?.repeatMode = modo }
 
-        /** Recorrido que debe quedar en cuanto la cola sea [ids]; los cambios de la cola llegan al reproductor un poco después de pedirlos. */
+        /** Recorrido que debe quedar en cuanto la cola de ahora, con lo que se le añada o quite, sea [ids]; esos cambios llegan al reproductor un poco después de pedirlos. */
         fun pedirRecorrido(ids: List<String>, orden: List<Int>?) {
             val s = vivo ?: return
             s.ordenGuardado = orden?.let { ids to it }
             s.sound?.reproductor?.let(s::ponerOrdenGuardado)
+        }
+
+        /** Recorrido con el que debe entrar la próxima cola [ids]; con null, si va mezclada, empieza por la elegida. */
+        fun pedirRecorridoDeCola(ids: List<String>, orden: List<Int>?) {
+            val s = vivo ?: return
+            s.ordenGuardado = null
+            s.ordenDeCola = orden?.let { ids to it }
         }
 
         /** Trae la última cola en pausa, para verla sin que empiece a sonar. */
@@ -203,12 +210,20 @@ class PlaybackService : MediaSessionService() {
         val lib = (application as App).library
         if (lib.songs.value.isEmpty()) lib.refresh()
         val cola = UltimaCola(this).recuperar(lib.songs.value.associateBy { it.id }) ?: return null
-        ordenGuardado = cola.orden?.let { cola.canciones.map { s -> s.id.toString() } to it }
+        ordenDeCola = cola.orden?.let { cola.canciones.map { s -> s.id.toString() } to it }
         return MediaSession.MediaItemsWithStartPosition(cola.canciones.map(::itemDe), cola.indice, cola.posicionMs)
     }
 
     // Media3 mezcla de nuevo cada vez que recibe una cola; al recuperarla se le devuelve el recorrido que llevaba.
-    @Volatile private var ordenGuardado: Pair<List<String>, List<Int>>? = null
+    @Volatile private var ordenDeCola: Pair<List<String>, List<Int>>? = null
+    private var ordenGuardado: Pair<List<String>, List<Int>>? = null
+
+    private fun sacarOrdenDeCola(items: List<MediaItem>): List<Int>? {
+        val (ids, orden) = ordenDeCola ?: return null
+        if (orden.size != ids.size || items.map { it.mediaId } != ids) return null
+        ordenDeCola = null
+        return orden
+    }
 
     private fun ponerOrdenGuardado(p: Player) {
         val (ids, orden) = ordenGuardado ?: return
@@ -320,7 +335,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val escucha = org.arviko.music.data.Escucha<kotlinx.coroutines.Deferred<Long>>(
-        abrir = { id, inicio, ms -> scope.async(NonCancellable) { runCatching { (application as App).library.dao.addPlay(Play(songId = id, playedAt = org.arviko.music.data.fechaDe(inicio, SystemClock.elapsedRealtime(), System.currentTimeMillis()), listenedMs = ms)) }.getOrDefault(-1L) } },
+        abrir = { id, inicio, ms -> scope.async(NonCancellable) { runCatching { (application as App).library.run { dao.addPlay(reproduccion(id, org.arviko.music.data.fechaDe(inicio, SystemClock.elapsedRealtime(), System.currentTimeMillis()), ms)) } }.getOrDefault(-1L) } },
         actualizar = { marca, ms -> scope.launch(NonCancellable) { val id = runCatching { marca.await() }.getOrDefault(-1L); if (id > 0) runCatching { (application as App).library.dao.setListened(id, ms) } } },
     )
 
@@ -333,7 +348,18 @@ class PlaybackService : MediaSessionService() {
         escucha.cambio(p.currentMediaItem?.takeIf { !it.sinGuardar }?.mediaId?.toLongOrNull(), suena, SystemClock.elapsedRealtime(), reinicio)
         aviso.removeCallbacks(tictac)
         contarMonedas()
+        mirarSiSeOyo()
         if (suena) { aviso.postDelayed(tictac, 20_000); sound?.reproductor?.let(::guardarCola); largos?.anotarAhora() }
+    }
+
+    /** Solo lo que suena desde un canal sin guardar: lo descargado ya no pasa por Telegram. */
+    private val enCanal = OidaDeVerdad { id -> org.arviko.music.telegram.SinGuardar.audio(id)?.let { (application as App).telegram.seOyo(it) } }
+    private val miraSiSeOyo = Runnable { mirarSiSeOyo() }
+
+    private fun mirarSiSeOyo() {
+        val p = session?.player ?: return
+        aviso.removeCallbacks(miraSiSeOyo)
+        enCanal.cambio(SystemClock.elapsedRealtime(), p.currentMediaItem?.takeIf { it.sinGuardar }?.mediaId?.toLongOrNull(), p.isPlaying)?.let { aviso.postDelayed(miraSiSeOyo, it) }
     }
 
     private var senal: SenalDeAudio? = null
@@ -419,7 +445,7 @@ private class Renderers(context: android.content.Context, private val eq: EqProc
         DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(eq))
+            .setAudioProcessorChain(CadenaDeSonido(eq))
             .build()
             .let { if (eq.marcaPulso) SalidaConPulso(it) else it }
 }

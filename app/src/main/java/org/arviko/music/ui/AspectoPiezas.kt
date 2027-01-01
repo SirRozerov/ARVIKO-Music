@@ -92,6 +92,7 @@ internal fun DrawScope.botonDePlay(p: Paleta) {
             drawCircle(NEGRO_COMIC, r, c + Offset(lado * 0.07f, lado * 0.07f)); drawCircle(color, r, c); drawCircle(NEGRO_COMIC, r - lado * 0.03f, c, style = Stroke(lado * 0.06f))
         }
         null -> drawCircle(color)
+        else -> botonDeTemporada(p.aspecto)
     }
 }
 
@@ -103,6 +104,7 @@ internal fun iconoDePlay(p: Paleta): Color = when (p.aspecto) {
     Aspecto.Neon -> Color.White
     Aspecto.Cuaderno -> TINTA
     Aspecto.Malecon -> Color(0xFF4A1540)
+    Aspecto.Carnaval -> Color(0xFF7A0F22)
     else -> p.sobreBoton
 }
 
@@ -110,6 +112,8 @@ internal fun corrimientoDelIcono(a: Aspecto?): Offset = when (a) {
     Aspecto.Gatito -> Offset(0f, 0.2f)
     Aspecto.Casete -> Offset(0f, -0.045f)
     Aspecto.Comic -> Offset(-0.04f, -0.04f)
+    Aspecto.Brujas -> Offset(0f, 0.04f)
+    Aspecto.Navidad -> Offset(0f, 0.06f)
     else -> Offset.Zero
 }
 
@@ -120,14 +124,17 @@ internal fun adornosDeArriba(a: Aspecto?): List<androidx.compose.ui.geometry.Rec
     else -> emptyList()
 }
 
-/** ARVIKO se para a la derecha de la oreja, no encima; [margen] es donde se para siempre. */
-internal fun dondeSePara(a: Aspecto?, ladoPortada: Float, margen: Float): Float = if (a == Aspecto.Gatito) 60f * ladoPortada / 280f else margen
+/** ARVIKO se para a la derecha de la oreja de Gatito y en lo alto del corazón de Enamorados; [margen] es donde se para siempre. */
+internal fun dondeSePara(a: Aspecto?, ladoPortada: Float, margen: Float): Float = when (a) { Aspecto.Gatito -> 60f * ladoPortada / 280f; Aspecto.Enamorados -> 34f * ladoPortada / 280f; else -> margen }
 
 /** Lo que la letra debe subir para no quedar escrita sobre un adorno. */
 internal fun subidaDeLetra(a: Aspecto?, ladoPortada: Float): Float = (adornosDeArriba(a).maxOfOrNull { -it.top } ?: 0f) * ladoPortada / 280f
 
 /** Lo que rodea a la portada grande. Todo se dibuja: el sitio que ocupa la portada no cambia. */
-internal fun Modifier.marcoDePortada(p: Paleta): Modifier = if (p.aspecto == null) this else drawWithContent {
+internal fun Modifier.marcoDePortada(p: Paleta): Modifier = if (p.aspecto == null) this else drawWithContent { conMarco(p) { drawContent() } }
+
+internal fun DrawScope.conMarco(p: Paleta, portada: () -> Unit) {
+    if (marcoDeTemporada(p.aspecto, portada)) return
     val l = size.width
     fun cuadro(color: Color, fuera: Float, ancho: Float, esquina: Float = 0f) = drawRoundRect(color, Offset(-fuera, -fuera), Size(l + fuera * 2, l + fuera * 2), CornerRadius(esquina), style = Stroke(ancho))
     val u = l / 280f
@@ -153,7 +160,7 @@ internal fun Modifier.marcoDePortada(p: Paleta): Modifier = if (p.aspecto == nul
         Aspecto.Comic -> drawRect(NEGRO_COMIC, Offset(9 * u, 9 * u), size)
         else -> {}
     }
-    drawContent()
+    portada()
     when (p.aspecto) {
         Aspecto.Neon -> { cuadro(Color(0xFFFF1FA8), 2 * u, 5 * u, 16 * u); cuadro(Color(0xFFFFB8E6), u, 2 * u, 15 * u) }
         Aspecto.Gatito -> cuadro(Color.White, -3.5f * u, 7 * u, l * 0.105f)
@@ -265,6 +272,7 @@ internal fun DrawScope.barraDeAvance(p: Paleta, avance: Float, crece: Float, niv
             drawRoundRect(NEGRO_COMIC, Offset(2 * u, y - h / 2), Size(size.width - 4 * u, h), CornerRadius(3 * u), style = Stroke(4 * u))
         }
         Aspecto.Vinilo -> return false
+        Aspecto.Enamorados, Aspecto.ParaMama, Aspecto.Carnaval, Aspecto.Brujas, Aspecto.Navidad, Aspecto.Medianoche -> avanceDeTemporada(a, p.riel, borde, x, fin, y, u, crece)
     }
     return true
 }

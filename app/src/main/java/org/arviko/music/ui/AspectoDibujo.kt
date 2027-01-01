@@ -33,7 +33,7 @@ private const val ANCHO = 360f
 private const val ALTO = 740f
 
 /** Dibuja en un lienzo de 360×740; al ponerlo en pantalla se recorta lo que sobre. */
-private class Trazo(val c: Canvas) {
+internal class Trazo(val c: Canvas) {
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun lleno(color: Long, alfa: Float = 1f): Paint = p.apply { reset(); isAntiAlias = true; this.color = color.toInt(); alpha = (alfa * 255).toInt() }
@@ -86,6 +86,7 @@ private class Trazo(val c: Canvas) {
 
 private fun Trazo.decorar(a: Aspecto, lista: Boolean) {
     when (a) {
+        Aspecto.Enamorados, Aspecto.ParaMama, Aspecto.Carnaval, Aspecto.Brujas, Aspecto.Navidad, Aspecto.Medianoche -> decorarTemporada(a, lista)
         Aspecto.Neon -> {
             degradado(0f to 0xFF1A0838, 0.55f to 0xFF3B0E63, 0.56f to 0xFF0A0418, 1f to 0xFF0A0418)
             val k = linea(0xFFFF1FA8, 1f, 0.5f)
@@ -221,6 +222,17 @@ internal fun decorado(p: Paleta, sitio: SitioDecorado, ancho: Int, alto: Int): B
         if (sitio != SitioDecorado.Reproductor) 0f else minOf((y - 0.24f) / 0.03f, (0.50f - y) / 0.03f).coerceIn(0f, 1f)
     }
     synchronized(decorados) { decorados.put(clave, b) }
+    return b
+}
+
+/** El dibujo del aspecto en una tira ancha y baja, como el widget: [altura] es la parte del dibujo que queda en el centro, de 0 arriba a 1 abajo. */
+internal fun tiraDecorada(a: Aspecto, ancho: Int, alto: Int, altura: Float): Bitmap {
+    val b = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
+    val c = Canvas(b)
+    val s = maxOf(ancho / ANCHO, alto / ALTO)
+    c.translate((ancho - ANCHO * s) / 2, (alto / 2f - ALTO * s * altura).coerceIn(alto - ALTO * s, 0f))
+    c.scale(s, s)
+    Trazo(c).decorar(a, lista = true)
     return b
 }
 

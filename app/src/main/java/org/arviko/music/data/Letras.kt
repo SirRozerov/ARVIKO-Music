@@ -17,7 +17,7 @@ object Letras {
     /** Sube cada vez que la persona cambia una letra a mano, para que el reproductor vuelva a leerla. */
     val cambios = kotlinx.coroutines.flow.MutableStateFlow(0)
 
-    private val marca = Regex("""\[(\d+):(\d+)(?:[.:](\d+))?]""")
+    private val marca = Regex("""\[(\d{1,4}):(\d{1,4})(?:[.:](\d{1,9}))?]""")
 
     // En el formato LRC, positivo quiere decir que la letra sale antes: al revés que [ajuste].
     private val adelanto = Regex("""^\s*\[offset:\s*([+-]?\d{1,7})\s*]""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
@@ -25,7 +25,9 @@ object Letras {
     const val MAX_AJUSTE_MS = 10_000L
 
     // Una misma línea puede llevar varias marcas («[00:10][00:50]Estribillo»): se canta en cada una.
-    fun parsear(lrc: String): List<Linea> = mover(marcadas(lrc), -(adelanto.find(lrc)?.groupValues?.get(1)?.toLong() ?: 0))
+    fun parsear(lrc: String): List<Linea> = mover(marcadas(lrc), -adelantoDe(lrc))
+
+    internal fun adelantoDe(lrc: String): Long = adelanto.find(lrc)?.groupValues?.get(1)?.toLong() ?: 0
 
     fun mover(lineas: List<Linea>, ms: Long): List<Linea> = if (ms == 0L) lineas else lineas.map { it.copy(ms = (it.ms + ms).coerceAtLeast(0)) }
 
@@ -80,12 +82,12 @@ object Letras {
     fun ajuste(context: Context, songId: Long): Long = guardada(File(context.filesDir, "letras/$songId.json"))?.let(::ajusteDe) ?: 0
 
     /** Va en el mismo archivo que la letra, y así entra en la copia de seguridad. Dice si se pudo: sin una letra con tiempos guardada no hay qué mover. */
-    fun ajustar(context: Context, songId: Long, ms: Long): Boolean {
+    @Synchronized fun ajustar(context: Context, songId: Long, ms: Long): Boolean {
         val cache = File(context.filesDir, "letras/$songId.json")
         val json = guardada(cache)?.takeIf { interpretar(it)?.sincronizada == true } ?: return false
         val nuevo = ms.coerceIn(-MAX_AJUSTE_MS, MAX_AJUSTE_MS)
         if (nuevo == 0L) json.remove(AJUSTE) else json.put(AJUSTE, nuevo)
-        cache.writeText(json.toString())
+        if (runCatching { escribir(cache, json) }.isFailure) return false
         cambios.value++
         return true
     }
@@ -94,7 +96,7 @@ object Letras {
     internal fun sumarAjuste(mia: File, deLaCopia: File) {
         val a = guardada(mia) ?: return; val b = guardada(deLaCopia) ?: return
         if (ajusteDe(a) != 0L || ajusteDe(b) == 0L || a.optString("syncedLyrics") != b.optString("syncedLyrics")) return
-        mia.writeText(a.put(AJUSTE, ajusteDe(b)).toString())
+        escribir(mia, a.put(AJUSTE, ajusteDe(b)))
     }
 
     // Corregir una palabra no debe perder el ajuste; otra letra con otros tiempos sí empieza de cero.
@@ -104,13 +106,13 @@ object Letras {
     }
 
     /** Dice si se perdió el ajuste que tenía, porque los tiempos ya son otros. */
-    fun guardar(context: Context, songId: Long, texto: String): Boolean {
+    @Synchronized fun guardar(context: Context, songId: Long, texto: String): Boolean {
         val habia = ajuste(context, songId)
         val dir = File(context.filesDir, "letras").apply { mkdirs() }
         val cache = File(dir, "$songId.json")
         val nada = File(dir, "$songId.nada")
         if (texto.isBlank()) { cache.delete(); nada.writeText(QUITADA) }
-        else { cache.writeText(JSONObject().put(if (parsear(texto).isNotEmpty()) "syncedLyrics" else "plainLyrics", texto.trim()).apply { ajusteQueSigue(cache, texto).let { if (it != 0L) put(AJUSTE, it) } }.toString()); nada.delete() }
+        else { escribir(cache, JSONObject().put(if (parsear(texto).isNotEmpty()) "syncedLyrics" else "plainLyrics", texto.trim()).apply { ajusteQueSigue(cache, texto).let { if (it != 0L) put(AJUSTE, it) } }); nada.delete() }
         cambios.value++
         return habia != 0L && ajuste(context, songId) == 0L
     }
@@ -141,10 +143,19 @@ object Letras {
         traer(song, cache, nada) as? Letra
     }
 
-    private fun traer(song: Song, cache: File, nada: File): LetraPedida = when (val r = buscador.buscar(song)) {
-        BuscaLetra.Hallazgo.SinRespuesta -> SinRespuestaDeLetras
-        BuscaLetra.Hallazgo.No -> { runCatching { nada.writeText(NO_EXISTE) }; NoHayLetra }
-        is BuscaLetra.Hallazgo.Si -> { runCatching { cache.writeText(r.json.toString()); nada.delete() }; interpretar(r.json) ?: NoHayLetra }
+    private fun traer(song: Song, cache: File, nada: File): LetraPedida {
+        fun comoEsta() = listOf(cache.lastModified(), cache.length(), nada.lastModified())
+        val antes = comoEsta()
+        val hallazgo = buscador.buscar(song)
+        // Buscar tarda segundos: si mientras tanto la persona puso o quitó la letra, manda lo suyo.
+        return synchronized(this) {
+            if (comoEsta() != antes) return@synchronized guardada(cache)?.let(::interpretar) ?: NoHayLetra
+            when (hallazgo) {
+                BuscaLetra.Hallazgo.SinRespuesta -> SinRespuestaDeLetras
+                BuscaLetra.Hallazgo.No -> { runCatching { nada.writeText(NO_EXISTE) }; NoHayLetra }
+                is BuscaLetra.Hallazgo.Si -> { runCatching { escribir(cache, hallazgo.json); nada.delete() }; interpretar(hallazgo.json) ?: NoHayLetra }
+            }
+        }
     }
 
     /** Desde el botón Letra: la persona lo pidió, así que se intenta aunque antes no hubiera. */
@@ -162,6 +173,12 @@ object Letras {
         BuscaLetra.Hallazgo.SinRespuesta -> SinRespuestaDeLetras
         BuscaLetra.Hallazgo.No -> NoHayLetra.also { sueltas.put(song.id, it) }
         is BuscaLetra.Hallazgo.Si -> (interpretar(r.json) ?: NoHayLetra).also { sueltas.put(song.id, it) }
+    }
+
+    // Aparte y luego en su sitio: sin espacio, escribir encima borraría la letra que ya había.
+    private fun escribir(cache: File, json: JSONObject) {
+        val nuevo = File(cache.path + ".nuevo")
+        try { nuevo.writeText(json.toString()); if (!nuevo.renameTo(cache)) throw java.io.IOException("No se pudo guardar la letra") } catch (e: Exception) { nuevo.delete(); throw e }
     }
 
     // Un archivo a medio escribir (teléfono apagado de golpe, sin espacio) se tira y se vuelve a pedir.

@@ -15,7 +15,8 @@ fun List<Song>.enOrden(orden: OrdenPistas): List<Song> = when (orden) {
 /** Las que no traen número van al final, por título. */
 fun List<Song>.enOrdenDeDisco(): List<Song> = alfabetico { it.title }.sortedBy { if (it.pista > 0) it.pista else Int.MAX_VALUE }
 
-private fun List<Song>.alfabetico(texto: (Song) -> String): List<Song> {
+/** Como en un diccionario en español: «Ángel» va con la A y «Ñico» después de la N, no al final detrás de la Z. */
+fun <T> List<T>.alfabetico(texto: (T) -> String): List<T> {
     val espanol = Collator.getInstance(Locale("es")).apply { strength = Collator.PRIMARY }
     return map { it to espanol.getCollationKey(texto(it).trim()) }.sortedBy { it.second }.map { it.first }
 }

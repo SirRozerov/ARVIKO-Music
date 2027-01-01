@@ -25,12 +25,16 @@ sealed interface Dest {
     data object Albums : Dest
     data object Search : Dest
     data object Telegram : Dest
+    data object Artistas : Dest
+    data class VerArtista(val artista: org.arviko.music.acerca.Artista) : Dest
     data class TelegramChat(val chatId: Long, val titulo: String) : Dest
     data object Folders : Dest
     data object Repetidas : Dest
+    data object Ocultos : Dest
     data object Compartir : Dest
     data object Apariencia : Dest
     data object Tienda : Dest
+    data object Regalos : Dest
     data class VerPremio(val premio: org.arviko.music.data.Premio) : Dest
     data object Actualizaciones : Dest
     data class Resumen(val periodo: org.arviko.music.data.Periodo) : Dest
@@ -38,6 +42,7 @@ sealed interface Dest {
     data class Folder(val path: String) : Dest
     data class Auto(val lista: org.arviko.music.data.ListaAuto) : Dest
     data object Logros : Dest
+    data object ResumenesAnteriores : Dest
     data object Licencias : Dest
     data object Videos : Dest
     data class ListaRecibida(val lista: org.arviko.music.data.ListaCompartida) : Dest
@@ -71,23 +76,25 @@ fun DetailScreen(dest: Dest, vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack:
         else -> ""
     }
     val list: List<Song> = remember(dest, songs, items, favorites, history, top, automaticas) { when (dest) {
-        is Dest.Artist -> claveDeArtista(dest.name).let { k -> songs.filter { claveDeArtista(it.artist) == k } }
+        is Dest.Artist -> claveDeArtista(dest.name).let { k -> org.arviko.music.data.Catalogo.de(songs).artistas.firstOrNull { it.clave == k }?.canciones.orEmpty() }
         is Dest.Playlist -> vm.songsOf(dest.id, items, vm.songMap())
         Dest.Favorites -> favorites
         Dest.History -> history
         Dest.MostPlayed -> top
         is Dest.Auto -> automaticas[dest.lista].orEmpty()
-        is Dest.Album -> org.arviko.music.data.albumesDe(songs).filter { it.nombre == dest.name }.maxByOrNull { a -> dest.ids.count { it in a.ids } }?.takeIf { a -> dest.ids.any { it in a.ids } }?.canciones.orEmpty().enOrdenDeDisco()
+        is Dest.Album -> org.arviko.music.data.Catalogo.de(songs).albumes.filter { it.nombre == dest.name }.maxByOrNull { a -> dest.ids.count { it in a.ids } }?.takeIf { a -> dest.ids.any { it in a.ids } }?.canciones.orEmpty().enOrdenDeDisco()
         is Dest.Folder -> songs.filter { it.path.substringBeforeLast('/', "") + "/" == dest.path || it.path.substringBeforeLast('/', "") == dest.path.trimEnd('/') }
         else -> emptyList()
     } }
+    val carpeta = if (dest is Dest.Folder) list.firstOrNull()?.let { org.arviko.music.data.carpetaDe(it.path) } else null
+    val ocultarCarpeta = rememberOcultarCarpeta(vm, onBack)
     val lado = if (anchoUtil() < 280f) 64.dp else 92.dp
     val cabecera: @Composable () -> Unit = {
         Column {
             BackHeader("", onBack = onBack)
             Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (dest is Dest.Artist) CoverArtDe(list, lado, androidx.compose.foundation.shape.CircleShape)
-                else Collage(list, lado, androidx.compose.foundation.shape.RoundedCornerShape(16.dp), playlist?.coverPath)
+                else Collage(list, lado, androidx.compose.foundation.shape.RoundedCornerShape(16.dp), playlist?.portada)
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(plural(list.size, "pista", "pistas") + " · " + formatTotal(list.sumOf { it.durationMs }), color = TextSoft, style = MaterialTheme.typography.bodyMedium)
@@ -95,12 +102,13 @@ fun DetailScreen(dest: Dest, vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack:
                 }
             }
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (list.isNotEmpty()) PrimaryButton("Reproducir", Ico.Play) { vm.player.play(list, 0) }
-                if (list.isNotEmpty()) SecondaryButton("Mezclar", Ico.Shuffle) { vm.player.play(list.shuffled(), 0) }
+                if (list.isNotEmpty()) PrimaryButton("Reproducir", Ico.Play) { vm.player.enOrden(list) }
+                if (list.isNotEmpty()) SecondaryButton("Mezclar", Ico.Shuffle) { vm.player.mezclar(list) }
                 if (dest is Dest.Playlist) {
                     if (list.isEmpty()) PrimaryButton("Añadir canciones", Ico.Plus) { onOpen(Dest.AnadirALista(dest.id)) }
                     else SecondaryButton("Añadir canciones", Ico.Plus) { onOpen(Dest.AnadirALista(dest.id)) }
                 }
+                if (carpeta != null) TextButton({ ocultarCarpeta(carpeta) }) { Text("Ocultar carpeta") }
                 if (dest is Dest.History && list.isNotEmpty()) TextButton({ borrando = true }) { Text("Borrar") }
                 if (list.isNotEmpty() && (dest is Dest.Playlist || dest is Dest.Favorites || dest is Dest.Auto)) TextButton({ compartiendo = true }) { Text("Compartir") }
                 if (list.isNotEmpty() && dest is Dest.Auto) TextButton({ guardando = true }) { Text("Guardar como lista") }
@@ -128,7 +136,7 @@ fun DetailScreen(dest: Dest, vm: MusicViewModel, onOpen: (Dest) -> Unit, onBack:
         containerColor = CardHigh,
         onDismissRequest = { borrando = false },
         title = { Text("¿Borrar el historial?") },
-        text = { Text("También se vacían «Más reproducido» y «Tus números». No se puede deshacer. Tus canciones no se tocan.") },
+        text = { Text("También se vacían «Más reproducido», «Tus números» y tus resúmenes. No se puede deshacer. Tus canciones no se tocan.") },
         confirmButton = { TextButton({ vm.clearHistory(); borrando = false }) { Text("Borrar") } },
         dismissButton = { TextButton({ borrando = false }) { Text("Cancelar") } },
     )

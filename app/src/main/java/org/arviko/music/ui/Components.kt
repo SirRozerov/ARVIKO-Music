@@ -11,6 +11,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -27,26 +31,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
+import kotlinx.coroutines.launch
 import org.arviko.music.data.Song
 import org.arviko.music.data.formatDuration
 
 fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
 
 @Composable
-fun HeartButton(on: Boolean, modifier: Modifier = Modifier, lado: Dp = 20.dp, onClick: () -> Unit) {
+fun HeartButton(on: Boolean, modifier: Modifier = Modifier, lado: Dp = 20.dp, fiesta: Boolean = false, onClick: () -> Unit) {
     val quieta = sinAnimaciones()
+    val amor = remember { Animatable(DURA_AMOR_S) }
     val salto = remember { Animatable(1f) }
     var antes by remember { mutableStateOf(on) }
     LaunchedEffect(on) {
         if (on == antes) return@LaunchedEffect
         antes = on
         if (quieta) return@LaunchedEffect
-        salto.snapTo(if (on) 0.5f else 0.8f)
-        salto.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f))
+        if (on && fiesta) launch { amor.snapTo(0f); amor.animateTo(DURA_AMOR_S, tween((DURA_AMOR_S * 1000).toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
+        salto.snapTo(if (!on) 0.8f else if (fiesta) 0.2f else 0.5f)
+        salto.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 380f))
     }
-    IconButton(onClick, modifier) {
-        Icon(if (on) Ico.Heart else Ico.HeartOutline, if (on) "Quitar de favoritos" else "Añadir a favoritos", tint = if (on) ArvikoBlueLight else TenueIcono, modifier = Modifier.size(lado).graphicsLayer { scaleX = salto.value; scaleY = salto.value })
+    IconButton(onClick, if (fiesta) modifier.drawWithContent { drawContent(); corazones(amor.value) } else modifier) {
+        Icon(if (on) Ico.Heart else Ico.HeartOutline, if (on) "Quitar de favoritos" else "Añadir a favoritos", tint = if (!on) TenueIcono else if (LocalPaleta.current.aspecto == null) ROJO_AMOR else ArvikoBlueLight, modifier = Modifier.size(lado).graphicsLayer { rotationZ = (salto.value - 1f) * 22f; scaleX = salto.value; scaleY = salto.value })
     }
 }
 
@@ -66,13 +74,19 @@ fun SongRow(
     modifier: Modifier = Modifier,
     dato: String? = null,
     asa: (@Composable () -> Unit)? = null,
+    vuela: Boolean = false,
 ) {
+    val sitio = remember { Paradero() }
+    val vuelo = LocalVuelo.current; val crece = LocalPortadaQueCrece.current
+    val alTocar = { if (vuela && !selecting && !isCurrent) vuelo.lanzar(song, sitio.donde(), crece.mini); onClick() }
     val fondo by animateColorAsState(if (selected) ArvikoBlue.copy(alpha = 0.34f) else if (isCurrent) AzulHondo else Card, tween(180), label = "rowBg")
     val justa = anchoUtil() < 300f
+    val marcada = selected
     Row(
         modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 1.5.dp).clip(FormaFila).background(fondo).bordeDeFila()
             .pulsable(activo = !selecting)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClick = alTocar, onLongClick = onLongClick)
+            .then(if (selecting) Modifier.semantics { this.selected = marcada } else Modifier)
             .heightIn(min = 54.dp).padding(start = 6.dp, end = 2.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -82,7 +96,7 @@ fun SongRow(
                 contentAlignment = Alignment.Center,
             ) { if (selected) Icon(Ico.Check, null, tint = SobreBoton, modifier = Modifier.size(15.dp)) }
         }
-        CoverArt(song, 42.dp, RoundedCornerShape(9.dp))
+        CoverArt(song, 42.dp, RoundedCornerShape(9.dp), if (vuela) Modifier.paradero(sitio) else Modifier)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -96,7 +110,7 @@ fun SongRow(
         }
         if (!justa && asa == null) Text(dato ?: formatDuration(song.durationMs), Modifier.padding(start = 8.dp, end = if (selecting) 10.dp else 4.dp), color = if (isCurrent) ArvikoBlueSoft else TextSoft, style = MaterialTheme.typography.bodySmall)
         if (!selecting) {
-            if (dato == null) HeartButton(isFavorite, Modifier.size(34.dp, 44.dp), 18.dp, onFavorite)
+            if (dato == null) HeartButton(isFavorite, Modifier.size(34.dp, 44.dp), 18.dp, onClick = onFavorite)
             IconButton(onMore, Modifier.size(34.dp, 44.dp)) { Icon(Ico.More, "Más opciones", tint = TenueIcono, modifier = Modifier.size(18.dp)) }
             asa?.invoke()
         }
@@ -113,6 +127,7 @@ fun SelectionBar(
     onCancel: () -> Unit,
     onSend: () -> Unit,
     onDelete: () -> Unit,
+    onHide: () -> Unit,
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -125,6 +140,7 @@ fun SelectionBar(
     }
     val quitar: @Composable () -> Unit = {
         if (onRemove != null) TextButton(onRemove) { Text("Quitar de la lista", color = RojoAviso) }
+        TextButton(onHide) { Text("Ocultar") }
         TextButton(onDelete) { Text("Borrar del teléfono", color = RojoAviso) }
     }
     if (ventanaBaja()) {
@@ -160,7 +176,9 @@ fun Cabecera(titulo: String, cuenta: Int? = null, subtitulo: String? = null, mas
         Column(Modifier.weight(1f)) {
             Row {
                 // En pantallas estrechas «ARVIKO Music» se cortaba en «ARVIKO…»: mejor encoger la letra.
-                val estilo = if (subtitulo != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                // La cursiva de Enamorados en mayúsculas seguidas no deja leer el nombre de la app.
+                val estilo = if (mascota && LocalPaleta.current.aspecto == org.arviko.music.data.Aspecto.Enamorados && LocalLetra.current == null) MaterialTheme.typography.titleLarge.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                else if (subtitulo != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
                 TextoAjustado(titulo, estilo, Modifier.weight(1f, fill = false).alignByBaseline())
                 if (cuenta != null) Text("$cuenta", Modifier.padding(start = 8.dp).alignByBaseline(), color = TextSoft, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
             }
@@ -280,6 +298,6 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
     val fondo by animateColorAsState(if (selected) ArvikoBlue else CardHigh, tween(180), label = "pill")
     Text(
         text, color = if (selected) SobreBoton else TextSoft, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-        modifier = Modifier.clip(FormaBoton).background(fondo).pulsable().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        modifier = Modifier.clip(FormaBoton).background(fondo).pulsable().selectable(selected, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
     )
 }

@@ -61,6 +61,16 @@ class MonedasTest {
         assertEquals(3, c.saldo); assertEquals(2, c.hoy(11))
     }
 
+    @Test fun ningunDetalleCuestaMasQueUnAspectoEntero() {
+        val aspecto = Aspecto.entries.minOf { it.precio }
+        for (d in LetraApp.entries + OndaApp.entries + Accesorio.entries) assertTrue(d.clave, d.precio <= aspecto)
+    }
+
+    @Test fun siBajaUnPrecioLoYaCanjeadoGuardaLoQueCosto() {
+        val antes = Cuenta(1000 * MONEDA_MS, mapOf(Aspecto.Neon.clave to 900))
+        assertEquals(100, antes.saldo); assertTrue(antes.tiene(Aspecto.Neon)); assertEquals(antes, antes.canjear(Aspecto.Neon))
+    }
+
     @Test fun canjearCobraUnaVezYNuncaDejaElSaldoNegativo() {
         val c = con(350)
         val d = c.canjear(IconoApp.Vinilo)!!
@@ -70,7 +80,7 @@ class MonedasTest {
     }
 
     @Test fun variosToquesALaVezCobranUnaSolaVez() {
-        dejar(con(1_000))
+        dejar(con(Aspecto.Neon.precio + 100))
         val hilos = Executors.newFixedThreadPool(8)
         repeat(40) { hilos.execute { Monedas.canjear(Aspecto.Neon) } }
         hilos.shutdown(); assertTrue(hilos.awaitTermination(10, TimeUnit.SECONDS))

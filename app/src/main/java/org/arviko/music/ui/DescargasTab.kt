@@ -67,13 +67,13 @@ fun DescargasTab(vm: TelegramViewModel, onOpen: (Dest) -> Unit) {
                 if (fichas.isEmpty()) item {
                     Text("Elige tus grupos y canales con música. Se quedan aquí y ARVIKO te avisa cuando tengan canciones nuevas.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), color = TextSoft, style = MaterialTheme.typography.bodyMedium)
                 }
-                items(fichas, key = { "chat${it.chat.id}" }) { f -> FilaGrupo(vm, f, nuevasPorChat[f.chat.id] ?: 0, Modifier.animateItem()) { onOpen(Dest.TelegramChat(f.chat.id, f.chat.titulo)) } }
+                items(fichas, key = { "chat${it.chat.id}" }, contentType = { "chat" }) { f -> FilaGrupo(vm, f, nuevasPorChat[f.chat.id] ?: 0, Modifier.animateItem()) { onOpen(Dest.TelegramChat(f.chat.id, f.chat.titulo)) } }
                 item { BotonMasGrupos(if (fichas.isEmpty()) "Seleccionar grupos" else "Seleccionar más grupos") { onOpen(Dest.Telegram) } }
             }
             val bajando = progreso.entries.mapNotNull { (clave, p) -> enCurso[clave]?.let { it to p } }
             if (bajando.isNotEmpty() || recibidas.isNotEmpty()) item { SectionTitle("Bajando ahora") }
-            items(bajando, key = { (a, _) -> "tg${a.chatId}:${a.mensajeId}" }) { (a, p) -> FilaDeTelegram(a, p, Modifier.animateItem(), { pedir(listOf(a)) }) { if (p is Progreso.Fallo) vm.descartarFallo(claveDe(a)) else vm.cancelar(claveDe(a)) } }
-            items(recibidas, key = { it.pedido.id }) { d -> FilaRecibida(d, Modifier.animateItem(), { descargas.reintentar(d.pedido.id) }) { if (d.estado == EstadoBajada.HECHA) descargas.limpiar(listOf(d)) else descargas.cancelar(d.pedido.id) } }
+            items(bajando, key = { (a, _) -> "tg${a.chatId}:${a.mensajeId}" }, contentType = { "bajada" }) { (a, p) -> FilaDeTelegram(a, p, Modifier.animateItem(), { pedir(listOf(a)) }) { if (p is Progreso.Fallo) vm.descartarFallo(claveDe(a)) else vm.cancelar(claveDe(a)) } }
+            items(recibidas, key = { it.pedido.id }, contentType = { "recibida" }) { d -> FilaRecibida(d, Modifier.animateItem(), { descargas.reintentar(d.pedido.id) }) { if (d.estado == EstadoBajada.HECHA) descargas.limpiar(listOf(d)) else descargas.cancelar(d.pedido.id) } }
             if (hayCuenta) item {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 17.dp).clip(FormaFila).background(Card).clickable { Settings.setDescargasSoloWifi(!soloWifi) }.heightIn(min = 54.dp).padding(start = 16.dp, end = 10.dp),

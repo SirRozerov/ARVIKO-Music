@@ -23,7 +23,7 @@ class TelegramMusic(private val context: Context, private val library: Library) 
     private val visitas = Visitas(conChats)
     /** La persona aceptó escuchar con datos móviles; vale hasta que se cierre la app. */
     @Volatile var datosParaEscuchar = false
-    val escuchas = ArchivosDeEscucha(cliente, cliente.archivos, hayRed = red::hayRed) { datosParaEscuchar || red.hayWifi() || !org.arviko.music.data.Settings.descargasSoloWifi.value }
+    val escuchas = ArchivosDeEscucha(cliente, cliente.archivos, hayRed = red::hayRed) { datosParaEscuchar || red.hayWifi() || org.arviko.music.data.Settings.aceptoGastarDatos }
     private val descarga = DescargaAudio(cliente, cliente.archivos)
     private val almacen = AlmacenRevisionPrefs(context)
     private val fichas = FichasDeChats(context)
@@ -31,7 +31,8 @@ class TelegramMusic(private val context: Context, private val library: Library) 
     private val importador = ImportadorAudio(context, library.dao, DestinoMediaStore(context))
 
     val sesion: StateFlow<EstadoSesion> = cliente.estado
-    val conexion: Flow<Conexion> get() = seguirConexion(cliente.estado, cliente.enlace, red.cambiosDeRed())
+    val conexion: Flow<Conexion> get() = seguirConexion(cliente.estado, cliente.enlace, red.cambiosDeRed().avisandoAlVolver(cliente::reconectar))
+    fun reconectar() = cliente.reconectar()
 
     val hayQueEntrarOtraVez: Boolean get() = cliente.hayQueEntrarOtraVez
 
@@ -62,7 +63,15 @@ class TelegramMusic(private val context: Context, private val library: Library) 
 
     suspend fun audiosDe(chatId: Long, desde: Long = 0L, minimo: Int = 30): PaginaAudios = audios.pagina(chatId, desde, minimo)
 
+    suspend fun buscarAudios(chatId: Long, texto: String, desde: Long = 0L): PaginaAudios = audios.buscar(chatId, texto, desde)
+
+    suspend fun canalPublico(nombre: String): ChatTg? = chats.publico(nombre)
+
+    suspend fun estoyDentro(chatId: Long) = chats.estoyDentro(chatId)
+    suspend fun unirse(chatId: Long) = chats.unirse(chatId)
+
     fun seVieron(lista: List<AudioTg>) = visitas.seVieron(lista)
+    fun seOyo(audio: AudioTg) = visitas.seOyo(audio)
 
     suspend fun anuncioDe(chatId: Long): AnuncioTg? = anuncios.de(chatId)
     suspend fun anuncioVisto(a: AnuncioTg) = anuncios.visto(a)
@@ -90,7 +99,7 @@ class TelegramMusic(private val context: Context, private val library: Library) 
 
     /** La cola de un canal: las que ya están en el teléfono suenan desde ahí y no gastan datos. */
     suspend fun paraEscuchar(lista: List<AudioTg>): List<org.arviko.music.data.Song> {
-        val mias = library.songs.value.associateBy { it.id }
+        val mias = (library.songs.value + library.ocultas.value).associateBy { it.id }
         val ya = library.dao.telegramSongs().associate { ClaveAudio(it.chatId, it.messageId) to it.songId }
         return lista.map { a -> ya[ClaveAudio(a.chatId, a.mensajeId)]?.let(mias::get) ?: SinGuardar.poner(a) }
     }

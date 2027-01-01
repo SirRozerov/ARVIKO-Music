@@ -41,6 +41,12 @@ class UltimaCola(context: Context) {
         set(v) = prefs.edit().putBoolean("mezcla", v).apply()
 }
 
+/** Lo apuntado tal cual, para poder devolverlo. */
+internal data class ColaApuntada(val ids: List<Long>, val indice: Int, val posicionMs: Long, val orden: List<Int>)
+
+internal fun UltimaCola.apuntada() = ColaApuntada(ids, indice, posicionMs, orden)
+internal fun UltimaCola.apuntar(c: ColaApuntada) = guardar(c.ids, c.indice, c.posicionMs, c.orden.ifEmpty { null })
+
 class ColaGuardada(val canciones: List<Song>, val indice: Int, val posicionMs: Long, val orden: List<Int>?)
 
 /** Null si no queda ninguna. Si se borraron canciones, las demás conservan su sitio, también dentro de la mezcla. */

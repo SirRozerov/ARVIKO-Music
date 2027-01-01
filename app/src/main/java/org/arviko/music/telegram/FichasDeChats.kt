@@ -2,6 +2,7 @@ package org.arviko.music.telegram
 
 import android.content.Context
 import org.json.JSONObject
+import org.arviko.music.data.alfabetico
 
 /** Un chat elegido, con lo que enseña la pestaña Descargas. [canciones] es null si Telegram aún no lo dijo. */
 data class FichaChat(val chat: ChatTg, val canciones: Int?)
@@ -10,7 +11,7 @@ data class FichaChat(val chat: ChatTg, val canciones: Int?)
 class FichasDeChats(context: Context) {
     private val prefs = context.getSharedPreferences("telegram_fichas", Context.MODE_PRIVATE)
 
-    fun leer(ids: Collection<Long>): List<FichaChat> = ids.mapNotNull(::leer).sortedBy { it.chat.titulo.lowercase() }
+    fun leer(ids: Collection<Long>): List<FichaChat> = ids.mapNotNull(::leer).alfabetico { it.chat.titulo }
 
     private fun leer(id: Long): FichaChat? = runCatching {
         val o = JSONObject(prefs.getString(id.toString(), null) ?: return null)

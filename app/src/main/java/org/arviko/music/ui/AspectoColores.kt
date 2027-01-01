@@ -20,7 +20,7 @@ import org.arviko.music.data.Aspecto
 internal class Diseno(
     val fondo: Long, val card: Long, val texto: Long, val suave: Long, val acento: Long, val sobre: Long, val segundo: Long, val riel: Long, val barra: Long,
     val letra: Int, val claro: Boolean = false, val escala: Float = 1f, val todoConLetra: Boolean = false,
-    val cardAlta: Long? = null, val cardTope: Long? = null, val elegida: Long? = null,
+    val cardAlta: Long? = null, val cardTope: Long? = null, val elegida: Long? = null, val negrita: Boolean = false,
 )
 
 internal val Aspecto.diseno: Diseno get() = when (this) {
@@ -35,6 +35,12 @@ internal val Aspecto.diseno: Diseno get() = when (this) {
     Aspecto.Selva -> Diseno(0xFF0B2E1C, 0xFF0A2B1A, 0xFFF1F9E4, 0xFFA5CDA0, 0xFFF6C445, 0xFF1D2A06, 0xFF8ED45A, 0xFF2B6A43, 0xFF13452B, R.font.titulo_selva, escala = 1.05f)
     Aspecto.OroNegro -> Diseno(0xFF090806, 0xFF15120C, 0xFFFBEFD2, 0xFFB39B6B, 0xFFE3B04B, 0xFF1C1203, 0xFFE3B04B, 0xFF43371F, 0xFF1C1810, R.font.titulo_oro, escala = 0.95f)
     Aspecto.Cuaderno -> Diseno(0xFFFBFAF3, 0xFFFFFFFF, 0xFF1D2F78, 0xFF6374AE, 0xFF1B3FA8, 0xFFFFFFFF, 0xFFD8324A, 0xFFB9C6EA, 0xFFFFF7B8, R.font.titulo_cuaderno, claro = true, escala = 1.1f, todoConLetra = true, cardAlta = 0xFFF1F4FC, cardTope = 0xFFE1E9F8, elegida = 0xFFFFF08A)
+    Aspecto.Enamorados -> Diseno(0xFF4A0718, 0xFF680E26, 0xFFFFF1EC, 0xFFF0AEB4, 0xFFFF4D6D, 0xFFFFFFFF, 0xFFFFC98A, 0xFF8A2A42, 0xFF6A0F28, R.font.titulo_enamorados, escala = 1.3f)
+    Aspecto.ParaMama -> Diseno(0xFFFFF6EA, 0xFFFFFFFF, 0xFF4B2A35, 0xFF94707A, 0xFFD8456B, 0xFFFFFFFF, 0xFFD8456B, 0xFFE9CFC6, 0xFFFFFFFF, R.font.titulo_mama, claro = true, escala = 1.05f, cardAlta = 0xFFFFF0E6, cardTope = 0xFFFBE2DA, elegida = 0xFFFFDCE2)
+    Aspecto.Carnaval -> Diseno(0xFF04263B, 0xFF042E46, 0xFFFFF8E3, 0xFF9CD0D6, 0xFFFF5A36, 0xFFFFFFFF, 0xFFFFD23F, 0xFF1F5A70, 0xFF0A3D55, R.font.titulo_carnaval)
+    Aspecto.Brujas -> Diseno(0xFF160A1E, 0xFF22112D, 0xFFF6EEDF, 0xFFB79FC4, 0xFFFF7A1A, 0xFF1E0A00, 0xFF7BE04A, 0xFF47305A, 0xFF26132F, R.font.titulo_brujas, escala = 1.05f)
+    Aspecto.Navidad -> Diseno(0xFF062A20, 0xFF083428, 0xFFFFF8EC, 0xFFA7CDB9, 0xFFE8384F, 0xFFFFFFFF, 0xFFFFD98A, 0xFF1F5A47, 0xFF0E4334, R.font.titulo_navidad, escala = 1.08f)
+    Aspecto.Medianoche -> Diseno(0xFF060B24, 0xFF0E173F, 0xFFFFF6DF, 0xFFA9B4DE, 0xFFF6C65B, 0xFF1C1203, 0xFFF6C65B, 0xFF33406F, 0xFF111B45, R.font.titulo_medianoche, escala = 1.05f, negrita = true)
     Aspecto.Comic -> Diseno(0xFFFFD21F, 0xFFFFFFFF, 0xFF111111, 0xFF5B5130, 0xFFE3262E, 0xFFFFFFFF, 0xFF0A6CFF, 0xFFE9C98A, 0xFFFFFFFF, R.font.titulo_comic, claro = true, escala = 1.05f, cardAlta = 0xFFFFF7D6, cardTope = 0xFFFFE993, elegida = 0xFFCFE3FF)
 }
 
@@ -71,7 +77,9 @@ internal fun formaDeFila(a: Aspecto?): Shape = when (a) {
     null, Aspecto.Neon -> RoundedCornerShape(12.dp)
     Aspecto.Tribal -> CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp)
     Aspecto.Gatito -> RoundedCornerShape(22.dp)
-    Aspecto.Malecon -> RoundedCornerShape(16.dp)
+    Aspecto.Malecon, Aspecto.Enamorados, Aspecto.ParaMama -> RoundedCornerShape(16.dp)
+    Aspecto.Carnaval, Aspecto.Navidad, Aspecto.Medianoche -> RoundedCornerShape(14.dp)
+    Aspecto.Brujas -> RoundedCornerShape(12.dp)
     Aspecto.Consola -> RectangleShape
     Aspecto.Casete -> RoundedCornerShape(8.dp)
     Aspecto.Vinilo -> RoundedCornerShape(10.dp)
@@ -83,7 +91,7 @@ internal fun formaDeFila(a: Aspecto?): Shape = when (a) {
 }
 
 internal fun formaDeBoton(a: Aspecto?): Shape = when (a) {
-    Aspecto.Gatito, Aspecto.Malecon, Aspecto.Vinilo, Aspecto.Espacio -> RoundedCornerShape(24.dp)
+    Aspecto.Gatito, Aspecto.Malecon, Aspecto.Vinilo, Aspecto.Espacio, Aspecto.Enamorados, Aspecto.ParaMama, Aspecto.Navidad, Aspecto.Medianoche -> RoundedCornerShape(24.dp)
     Aspecto.Selva -> hoja(18, 6)
     else -> formaDeFila(a)
 }
@@ -104,6 +112,11 @@ internal fun formaDePortada(a: Aspecto): Shape = when (a) {
     Aspecto.Consola, Aspecto.OroNegro, Aspecto.Cuaderno -> RectangleShape
     Aspecto.Casete -> VentanaDelCasete
     Aspecto.Vinilo -> CentroDelDisco
+    Aspecto.Enamorados -> FormaCorazon
+    Aspecto.ParaMama -> DentroDelSello
+    Aspecto.Carnaval -> EntreFarolas
+    Aspecto.Brujas, Aspecto.Navidad -> RoundedCornerShape(5)
+    Aspecto.Medianoche -> DentroDelReloj
     Aspecto.Espacio -> RoundedCornerShape(50)
     Aspecto.Selva -> RoundedCornerShape(15, 3, 15, 3)
     Aspecto.Comic -> RoundedCornerShape(4.dp)

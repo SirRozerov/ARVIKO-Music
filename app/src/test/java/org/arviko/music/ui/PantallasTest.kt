@@ -128,7 +128,7 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
     private fun ancestros(n: SemanticsNode) = generateSequence(n.parent) { it.parent }
 
     // Los datos de la persona pueden ser largos y es normal que acaben en «…»; los textos de la app no.
-    private fun esDato(t: String) = t.startsWith("Una canción") || t.startsWith("Canción") || t.startsWith("Artista") || t.startsWith("Álbum ") || t.startsWith("Canal ") || t.startsWith("La más puesta") || t.startsWith("Disco libre") || t.startsWith("Archivo") || t.startsWith("/storage") || t.startsWith("Lista ") || t.startsWith("Carpeta") || t.startsWith("No se pudo conectar") || t.startsWith("Canal") || t.startsWith("MP3 ")
+    private fun esDato(t: String) = t.startsWith("Una canción") || t.startsWith("Canción") || t.startsWith("Artista") || t.startsWith("Álbum ") || t.startsWith("Canal ") || t.startsWith("La más puesta") || t.startsWith("Disco libre") || t.startsWith("Archivo") || t.startsWith("/storage") || t.startsWith("Lista ") || t.startsWith("Carpeta") || t.startsWith("No se pudo conectar") || t.startsWith("Canal") || t.startsWith("MP3 ") || t.startsWith("y en el vapor de la taza")
 
     private fun revisar(pantalla: String) {
         for (raiz in raices()) {
@@ -157,7 +157,7 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
                 val s = l.layoutInput.text.text
                 if (s.isBlank()) continue
                 val partida = (0 until l.lineCount - 1).any { i -> val f = l.getLineEnd(i); f in 1 until s.length && s[f - 1].isLetterOrDigit() && s[f].isLetterOrDigit() }
-                if (partida && !s.startsWith("http") && !pantalla.startsWith("06-licencia-")) fallos += "$pantalla: palabra partida en «${s.take(40)}» (ancho ${l.size.width})"
+                if (partida && !s.startsWith("http") && !s.startsWith("ARVIKO-") && !pantalla.startsWith("06-licencia-")) fallos += "$pantalla: palabra partida en «${s.take(40)}» (ancho ${l.size.width})"
                 if (!esDato(s) && ((0 until l.lineCount).any { l.isLineEllipsized(it) } || (0 until l.lineCount).any { l.getLineRight(it) - l.getLineLeft(it) > l.size.width + 2 } || l.multiParagraph.height > l.size.height + 2)) fallos += "$pantalla: cortado «${s.take(50)}» (ancho ${l.size.width})"
                 val sp = l.layoutInput.style.fontSize.value * letra
                 if (sp < 9f) fallos += "$pantalla: letra diminuta ${"%.1f".format(sp)} «${s.take(40)}»"
@@ -212,12 +212,118 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
         return true
     }
 
+    // El código es de verdad, de 1 moneda y para un número inventado.
+    private fun regaloCanjeado(vm: MusicViewModel) {
+        // Monedas vive lo que el proceso: sus preferencias pueden ser las de la primera prueba.
+        val suyas = org.arviko.music.data.Monedas.javaClass.getDeclaredField("prefs").apply { isAccessible = true }.get(org.arviko.music.data.Monedas) as android.content.SharedPreferences
+        suyas.edit().putString("numero", "ABCDEF2T").remove("regalosUsados").commit()
+        fun canjear(codigo: String) {
+            app.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", codigo))
+            tocar("Pegar"); tocar("Canjear")
+        }
+        vm.pila.clear(); vm.pila += Dest.Regalos; esperar()
+        canjear("ARVIKO-" + "K7QM4T9X".repeat(12)); recorrer("20-regalo-incompleto")
+        canjear("ARVIKO-CEAEJNSZCEAAD58ZU4XUAY5ESP6MYZAQQVU86BADDK4KGD2KWHLJDYAQ7RBERU9NMEL6BGTWLPSWB7LY5AVDUEZMRCMGJEQFDUZ94HY3JSNGRE5F2N5SQW39GRNNXWQS"); recorrer("20-regalo-canjeado")
+        if (raices().none { r -> nodos(r).any { texto(it) == "¡Tienes un regalo!" } }) fallos += "no sale «¡Tienes un regalo!»"
+    }
+
+    // Un audio de verdad: con uno que no existe, en vez del botón de marcar saldría el aviso de que no suena.
+    private val conSonido by lazy {
+        val hz = 8_000; val datos = hz * 20 * 2
+        val wav = File(app.cacheDir, "veinte.wav").apply { writeBytes(java.nio.ByteBuffer.allocate(44 + datos).order(java.nio.ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + datos).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(hz).putInt(hz * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(datos).array()) }
+        canciones[0].copy(id = -4_000_000_000_000_000_000, path = wav.path, durationMs = 20_000)
+    }
+
+    private fun letraAMano(alPoner: (Int) -> Unit) {
+        val l = LetraAMano.desde("Línea uno\n\nLínea dos, que es bastante más larga y ocupa varios renglones en la pantalla\nLínea tres\nLínea cuatro\nLínea cinco")
+        fun abrir(que: String, borrador: LetraAMano?, guardada: String) {
+            alPoner(1); esperar()
+            Borradores.borrar(app, conSonido.id); Letras.guardar(app, conSonido.id, guardada)
+            borrador?.let { Borradores.guardar(app, conSonido.id, it) }
+            // La lectura del borrador va por otro hilo.
+            alPoner(30); repeat(8) { Thread.sleep(40); esperar(300) }
+            recorrer("30-letra-$que")
+        }
+        abrir("poner", null, "")
+        abrir("sincronizar", null, l.texto)
+        abrir("seguir", l.marcar(1_000).marcar(4_000), "")
+        if (tocar("Seguir")) {
+            // En el teléfono más pequeño con la letra al doble no cabe entera en la lista; se lee en el botón de marcar.
+            if (!(alto == 480 && letra == 2f) && raices().none { r -> nodos(r).any { texto(it) == "Línea tres" && it.boundsInRoot.height >= it.size.height - 1 } }) fallos += "30-letra-a-medias: no se ve entera la línea que toca marcar"
+            recorrer("30-letra-a-medias")
+        } else fallos += "no sale «Seguir»"
+        abrir("repasar", null, l.marcar(1_000).marcar(4_000).marcar(7_000).marcar(9_000).marcar(12_000).lrc())
+        if (tocar("Línea cinco")) recorrer("30-letra-afinar") else fallos += "no sale la línea"
+        if (tocar("Marcar de nuevo")) recorrer("30-letra-marcar-de-nuevo") else fallos += "no sale «Marcar de nuevo»"
+        alPoner(1); esperar()
+        edits(alPoner)
+        alPoner(1); esperar()
+    }
+
+    private var letraDelEdit by mutableStateOf<org.arviko.music.data.Letra?>(null)
+    private var elegido: android.net.Uri? = null
+    private val elige = object : androidx.activity.result.ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I, options: androidx.core.app.ActivityOptionsCompat?) { dispatchResult(requestCode, elegido) }
+        }
+    }
+
+    private fun edits(alPoner: (Int) -> Unit) {
+        Letras.guardar(app, conSonido.id, ""); letraDelEdit = null
+        val cuenta = flujo<org.arviko.music.data.Cuenta>(org.arviko.music.data.Monedas, "_cuenta")
+        cuenta.value = org.arviko.music.data.Cuenta(1640 * 60_000L, org.arviko.music.data.LetraApp.entries.associate { it.clave to 200 }, java.time.LocalDate.now().toEpochDay(), 0)
+        elegido = File(app.cacheDir, "edit.png").also { f -> f.outputStream().use { Bitmap.createBitmap(300, 500, Bitmap.Config.ARGB_8888).also { b -> for (y in 0 until 500) for (x in 0 until 300) b.setPixel(x, y, android.graphics.Color.HSVToColor(floatArrayOf(20f + y / 12f, 0.6f, 0.9f - y / 900f))) }.compress(Bitmap.CompressFormat.PNG, 100, it) } }.let(android.net.Uri::fromFile)
+        alPoner(31); esperar()
+        if (!tocar("Edit")) fallos += "no sale «Edit»"
+        recorrer("31-edit-sin-letra")
+        letraDelEdit = org.arviko.music.data.Letra(listOf("Huele a café la mañana", "la lluvia toca el portal", "y en el vapor de la taza, que es una línea bastante más larga que las demás", "dibujo un barco de sal").mapIndexed { i, t -> org.arviko.music.data.Linea(i * 3_000L, t) }, true)
+        esperar(); recorrer("31-edit-elegir")
+        if (!tocar("Con una foto")) fallos += "no sale «Con una foto»"
+        repeat(10) { Thread.sleep(40); esperar(300) }
+        recorrer("31-edit-foto")
+        if (tocar("Cambiar foto")) Unit else fallos += "no sale «Cambiar foto»"
+        if (tocar("Más en la tienda")) { esperar(); recorrer("31-edit-tienda") } else fallos += "no sale «Más en la tienda»"
+        alPoner(1); esperar(1500); elegido = videoDeMentira(app, 15_000); alPoner(31); esperar()
+        if (!tocar("Edit") || !tocar("Con un video")) fallos += "no sale «Con un video»"
+        repeat(10) { Thread.sleep(40); esperar(300) }
+        recorrer("31-edit-video")
+    }
+
+    private fun subir() = raices().flatMap { nodos(it).toList() }.filter { desplaza(it, false) }.forEach { n -> regla.runOnUiThread { n.config.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f, -9000f) } }
+
+    private fun resumenes(vm: MusicViewModel, alPoner: (Int) -> Unit) {
+        fun leer() = repeat(10) { Thread.sleep(40); esperar(300) }
+        vm.pila.clear(); tocar("Inicio")
+        flujo<Set<Long>?>(app.library, "_enTelefono").value = canciones.mapTo(HashSet()) { it.id }; leer(); recorrer("32-inicio-esperando")
+        val hoy = java.time.LocalDate.now(); val zona = java.time.ZoneId.systemDefault()
+        kotlinx.coroutines.runBlocking {
+            for (d in 0..430L step 2) for (k in 0..3) app.library.dao.addPlay(Play(songId = 1L + (d + k) % 9, playedAt = hoy.minusDays(d).atTime(8 + k * 4, 0).atZone(zona).toInstant().toEpochMilli(), listenedMs = 180_000, titulo = "Canción ${1 + (d + k) % 9}", artista = "Artista"))
+        }
+        vm.pila += Dest.ResumenesAnteriores; esperar(); recorrer("32-resumenes-anteriores")
+        vm.pila.clear(); esperar(); subir(); leer()
+        if (raices().none { r -> nodos(r).any { texto(it) == "Nuevo" } }) fallos += "no sale «Nuevo»"
+        recorrer("32-inicio-resumenes")
+        vm.resumenAbierto = vm.resumenes.value!!.recientes.first().lapso; leer()
+        revisar("32-resumen-abierto"); foto("32-resumen-abierto")
+        if (raices().none { r -> nodos(r).any { texto(it) == "Cerrar" } }) fallos += "no se abre el resumen"
+        alPoner(33)
+        for (i in imagenesDe(ResumenDePrueba.de(Periodo.Anio)).indices) {
+            leer(); revisar("32-imagen-$i"); foto("32-imagen-$i")
+            regla.onRoot().performTouchInput { click(Offset(width * 0.55f, height * 0.5f)) }
+        }
+        alPoner(1)
+        vm.resumenAbierto = null; esperar(1500)
+        alPoner(32); leer(); recorrer("32-compartir-resumen")
+        alPoner(1); esperar(1500)
+    }
+
     private fun tiendaYVideo(vm: MusicViewModel) {
         flujo<org.arviko.music.data.Cuenta>(org.arviko.music.data.Monedas, "_cuenta").value = org.arviko.music.data.Cuenta(1640 * 60_000L, mapOf("icono.Vinilo" to 250), java.time.LocalDate.now().toEpochDay(), 1602 * 60_000L)
-        for ((nombre, d) in listOf("tienda" to Dest.Tienda, "aspecto" to Dest.VerPremio(org.arviko.music.data.Aspecto.Neon), "aspecto-caro" to Dest.VerPremio(org.arviko.music.data.Aspecto.OroNegro), "icono" to Dest.VerPremio(org.arviko.music.data.IconoApp.Pirata))) {
+        for ((nombre, d) in listOf("tienda" to Dest.Tienda, "regalos" to Dest.Regalos, "aspecto" to Dest.VerPremio(org.arviko.music.data.Aspecto.Neon), "aspecto-caro" to Dest.VerPremio(org.arviko.music.data.Aspecto.OroNegro), "icono" to Dest.VerPremio(org.arviko.music.data.IconoApp.Pirata))) {
             vm.pila.clear(); vm.pila += d; esperar(); recorrer("20-$nombre")
             if (d == Dest.Tienda) for (t in listOf("Aspectos", "Míos")) { vm.pila.clear(); esperar(300); vm.pila += d; esperar(); if (tocar(t)) recorrer("20-tienda-$t") else fallos += "no sale «$t»" }
         }
+        regaloCanjeado(vm)
         vm.pila.clear(); vm.reproductorAbierto = true; esperar(1500)
         val sinVolumen = flujo<Boolean>(org.arviko.music.data.Monedas, "_sinVolumen")
         sinVolumen.value = true; esperar(); recorrer("05-sin-volumen"); sinVolumen.value = false; esperar()
@@ -232,6 +338,8 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
     }
 
     @Test fun todasLasPantallas() {
+        // Si el primero en tocar los búferes de Android es un hilo que se cancela, Robolectric cierra la máquina entera.
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.ByteBuffer.allocateDirect(4))
         org.arviko.music.acerca.Enlaces.publicada = true
         shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, org.arviko.music.player.PlaybackService::class.java))
         shadowOf(app).grantPermissions(android.Manifest.permission.READ_MEDIA_AUDIO, android.Manifest.permission.ACCESS_NETWORK_STATE)
@@ -244,6 +352,13 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
         kotlinx.coroutines.runBlocking {
             app.library.dao.insert(PlaylistEntity(name = "Lista para el gimnasio y para correr")); app.library.dao.appendToPlaylist(1, listOf(1, 2, 3))
             app.library.dao.addFavorite(Favorite(1, 1)); app.library.dao.addFavorite(Favorite(2, 2))
+        }
+
+        // FOTO=1 mira todo con una foto de fondo muy recargada.
+        if (System.getenv("FOTO") != null) kotlinx.coroutines.runBlocking {
+            val b = Bitmap.createBitmap(300, 500, Bitmap.Config.ARGB_8888).also { b -> for (y in 0 until 500) for (x in 0 until 300) b.setPixel(x, y, android.graphics.Color.HSVToColor(floatArrayOf((x * 7 + y * 3) % 360f, 0.7f, if ((x / 20 + y / 20) % 2 == 0) 1f else 0.4f))) }
+            val f = File(app.cacheDir, "fondo.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            ponerFotoDeFondo(app, android.net.Uri.fromFile(f)); ponerFotoDeLista(app, app.library.dao, 1, android.net.Uri.fromFile(f))
         }
 
         val tg = vacio(TelegramMusic::class.java)
@@ -268,13 +383,17 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
                         0 -> Bienvenida(false, {}, {})
                         1 -> { MainContent(vm, tvm, cvm) }
                         2 -> { MainContent(vm, tvm, cvm); SleepDialog(vm) {} }
+                        30 -> { ContenidoPonerLetra(conSonido, true) {} }
+                        31 -> androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides elige) { CompartirCancion(conSonido, letraDelEdit, 0, { cerrar -> TiendaDeLetras(vm, cerrar) }) { capa = 1 } }
+                        32 -> { val r = ResumenDePrueba.de(Periodo.Anio); ContenidoCompartirResumen(r, androidx.compose.runtime.remember { PintorResumen(app, r, ResumenDePrueba.portadas(), emptySet()) }, imagenesDe(r), Imagen.Todo) }
+                        33 -> ImagenesDelResumen(ResumenDePrueba.de(Periodo.Anio), androidx.compose.runtime.remember { ResumenDePrueba.portadas() }, {}, {})
                         3 -> { PlaylistPicker(vm, canciones.take(2), {}) {} }
                         4 -> { AvisoPrivacidad {} }
                         5 -> { NameDialog("Renombrar lista", "Lista para el gimnasio", {}) {} }
                         6 -> { AvisoTerminos {} }
                         7 -> { CompartirListaHoja("Lista para el gimnasio", canciones) {} }
                         8 -> { AbrirListaDialogo({}) {} }
-                        10 -> { AvisoEscucharConDatos(AudioTg(1, 1, "Tema", "Artista", 200, "a.mp3", "audio/mpeg", 5_000_000, 5, null, null, 0), {}) {} }
+                        10 -> { AvisoEscucharConDatos(5_000_000, {}) {} }
                         11 -> {
                             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                                 val a = AudioTg(1, 1, "Canción con un título bastante largo para una fila", "Artista del canal", 200, "a.mp3", "audio/mpeg", 5_000_000, 5, null, null, 0)
@@ -311,6 +430,12 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
         esperar(); recorrer("01-bienvenida-1")
         tocar("Empezar"); recorrer("01-bienvenida-2")
         capa = 1; esperar(1500)
+        // RESUMEN=1 se queda en los resúmenes de semana, mes y año.
+        if (System.getenv("RESUMEN") != null) { resumenes(vm) { capa = it }; assertTrue(fallos.joinToString("\n"), fallos.isEmpty()); return }
+        letraAMano { capa = it }
+        // LETRA=1 se queda en la letra puesta a mano y en el edit.
+        if (System.getenv("LETRA") != null) { assertTrue(fallos.joinToString("\n"), fallos.isEmpty()); return }
+        resumenes(vm) { capa = it }
         tiendaYVideo(vm)
         // NUEVO=1 se queda en la tienda y en compartir en video.
         if (System.getenv("NUEVO") != null) { assertTrue(fallos.joinToString("\n"), fallos.isEmpty()); return }
@@ -331,12 +456,16 @@ class PantallasTest(private val ancho: Int, private val alto: Int, private val l
 
         val destinos = linkedMapOf(
             "favoritos" to Dest.Favorites, "historial" to Dest.History, "cola" to Dest.Queue, "lista" to Dest.Playlist(1), "artista" to Dest.Artist("Artista 1"),
-            "albumes" to Dest.Albums, "carpetas" to Dest.Folders, "buscar" to Dest.Search, "sonido" to Dest.Sound, "importar" to Dest.Import, "repetidas" to Dest.Repetidas,
+            "albumes" to Dest.Albums, "carpetas" to Dest.Folders, "buscar" to Dest.Search, "sonido" to Dest.Sound, "importar" to Dest.Import, "repetidas" to Dest.Repetidas, "ocultos" to Dest.Ocultos,
             "apariencia" to Dest.Apariencia, "actualizaciones" to Dest.Actualizaciones, "resumen" to Dest.Resumen(Periodo.entries.first()), "compartir" to Dest.Compartir,
             "auto" to Dest.Auto(ListaAuto.SinEstrenar), "logros" to Dest.Logros, "licencias" to Dest.Licencias,
             "lista-recibida" to Dest.ListaRecibida(ListaCompartida("Lista para la guagua", listOf(CancionDeLista("Canción 2", "Artista 2"), CancionDeLista("Canción que falta", "Artista 9")))),
         )
         for ((nombre, d) in destinos) { vm.pila.clear(); vm.pila += d; esperar(); recorrer("06-$nombre") }
+        org.arviko.music.data.Ocultos.init(RuntimeEnvironment.getApplication())
+        org.arviko.music.data.Ocultos.poner(org.arviko.music.data.LoOculto(vm.songs.value.take(2).map { org.arviko.music.data.CancionOculta(it) }, org.arviko.music.data.CarpetasOcultas(setOf("Carpeta con un nombre largo/", "Carpeta con un nombre largo/de sonidos/"), setOf("Carpeta vieja/"))))
+        vm.pila.clear(); vm.pila += Dest.Ocultos; esperar(); recorrer("06-ocultos-con-cosas")
+        org.arviko.music.data.Ocultos.poner(org.arviko.music.data.LoOculto())
         vm.pila.clear(); vm.pila += Dest.Settings; esperar()
         recorrer("07-ajustes")
         for (s in listOf("Biblioteca", "Sonido", "Copia de seguridad", "Descargas y Telegram", "Apariencia", "Ayuda", "Información", "Acerca de")) {

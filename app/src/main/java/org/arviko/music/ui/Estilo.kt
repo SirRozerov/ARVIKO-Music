@@ -141,7 +141,7 @@ fun BarraPestanas(pestanas: List<Pair<String, ImageVector>>, elegida: Int, alEle
 }
 
 @Composable
-private fun Confeti(modifier: Modifier = Modifier) {
+internal fun Confeti(modifier: Modifier = Modifier) {
     val t by rememberInfiniteTransition(label = "confeti").animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "t")
     val trozos = remember { List(24) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextInt(3)) } }
     val colores = listOf(Cyan, ArvikoBlueLight, Color(0xFFEBF0FF))

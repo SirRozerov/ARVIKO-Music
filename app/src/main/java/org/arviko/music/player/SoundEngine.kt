@@ -11,6 +11,7 @@ import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.extractor.mp3.Mp3InfoReplayGain
@@ -33,6 +34,18 @@ class SoundEngine(private val context: Context, private val exo: ExoPlayer, priv
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val reproductor: Player get() = exo
+
+    /** Recorrido que ya traía la cola que llega, si es una que vuelve. */
+    var recorridoDeCola: (List<MediaItem>) -> List<Int>? = { null }
+
+    // Media3 baraja cada cola que recibe y la elegida puede caer en medio. El recorrido se pone en la misma orden que trae la cola:
+    // esperar al aviso de que cambió no vale, porque con la misma lista se confunde con un aviso atrasado de la cola de antes.
+    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+        super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        if (mediaItems.isEmpty()) return
+        val orden = recorridoDeCola(mediaItems) ?: if (exo.shuffleModeEnabled) mezclarDesde(mediaItems.size, exo.currentMediaItemIndex) else return
+        exo.setShuffleOrder(DefaultShuffleOrder(orden.toIntArray(), SystemClock.elapsedRealtime()))
+    }
 
     private var normalize = true
     private var fadeMs = 0L

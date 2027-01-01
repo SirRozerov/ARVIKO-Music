@@ -33,4 +33,18 @@ class ConexionTest {
         assertEquals(listOf(Conexion.Conectando, Conexion.SinConexion, Conexion.Conectado), vistas)
         t.cancel()
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun alVolverLaRedSePideReconectarUnaVezPorVuelta() = runTest(UnconfinedTestDispatcher()) {
+        val red = MutableStateFlow(true); var veces = 0
+        val t = launch { red.avisandoAlVolver { veces++ }.collect { } }
+        assertEquals("la red que ya había no cuenta", 0, veces)
+        red.value = false; assertEquals(0, veces)
+        red.value = true; assertEquals(1, veces)
+        t.cancel()
+    }
+
+    @Test fun soloSeReconectaSiNoHayConexion() {
+        assertEquals(listOf(true, true, false, false, false), listOf(TdApi.ConnectionStateConnecting(), TdApi.ConnectionStateWaitingForNetwork(), TdApi.ConnectionStateReady(), TdApi.ConnectionStateUpdating(), null).map { it.hayQueReconectar() })
+    }
 }

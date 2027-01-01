@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
@@ -25,6 +26,7 @@ enum class MotivoClip(val texto: String) {
     SinEspacio("No queda espacio en el teléfono para crear el video. Libera un poco y prueba otra vez."),
     SinLeer("Este teléfono no puede leer el sonido de esta canción, así que no se puede hacer el video."),
     SinCodificador("Este teléfono no tiene con qué crear videos. Puedes compartir la foto."),
+    SinVideo("Este teléfono no puede leer ese video. Prueba con otro, o con uno grabado en menos calidad."),
     Otro("No se pudo crear el video. Prueba otra vez."),
 }
 
@@ -44,7 +46,7 @@ private const val CALIDAD_SONIDO = 128_000
 private const val RETRASO_AAC = 2048L
 
 // Los datos en Cuba son caros: con esto 30 segundos de pie quedan en unos 5 MB, y el fondo casi no cambia entre cuadros.
-private const val BITS_POR_PUNTO = 1.25f
+internal const val BITS_POR_PUNTO = 1.25f
 
 internal fun cuadrosDelVideo(duraUs: Long) = (duraUs * POR_SEGUNDO / 1_000_000).toInt().coerceAtLeast(1)
 internal fun cuandoVaElCuadro(n: Int) = n * 1_000_000_000L / POR_SEGUNDO
@@ -52,22 +54,25 @@ internal fun cuandoVaElCuadro(n: Int) = n * 1_000_000_000L / POR_SEGUNDO
 internal class Muestra(val bytes: ByteArray, val us: Long, val banderas: Int)
 internal class SonidoListo(val formato: MediaFormat, val muestras: List<Muestra>, val duraUs: Long, val niveles: FloatArray?)
 
+/** El video que va detrás del dibujo. Su sonido no se lee nunca. */
+class VideoDetras(val video: VideoDelEdit, val inicioMs: Long, val encuadre: Encuadre)
+
 /**
  * Escribe en [salida] un MP4 (H.264 y AAC) de como mucho [duraMs]. [avance] recibe de 0 a 1 en cada paso: quien llama corta lanzando [CancellationException].
  * [dibujar] recibe el tamaño real, que en un teléfono que no llega a 720 es menor.
  */
-fun crearClip(context: Context, cancion: Uri, inicioMs: Long, duraMs: Long, forma: FormaClip, salida: File, dibujar: (Int, Int, Long, FloatArray?) -> DibujoClip, avance: (Float) -> Unit) {
+fun crearClip(context: Context, cancion: Uri, inicioMs: Long, duraMs: Long, forma: FormaClip, salida: File, dibujar: (Int, Int, Long, FloatArray?) -> DibujoDeVideo, porPunto: Float = BITS_POR_PUNTO, detras: VideoDetras? = null, avance: (Float) -> Unit) {
     var bien = false
     try {
         if (salida.absoluteFile.parentFile!!.usableSpace < ESPACIO_MINIMO) throw FalloClip(MotivoClip.SinEspacio)
         val sonido = try {
             sonidoComoSePueda(listOf({ LectorDeSonido(context, cancion) }, { LectorDeAndroid(context, cancion) })) { fuente -> sonidoDelTrozo(fuente, inicioMs * 1000, duraMs * 1000) { avance(it * PARTE_DEL_SONIDO) } }
         } catch (e: CancellationException) { throw e } catch (e: FalloClip) { throw e } catch (e: Exception) { throw FalloClip(MotivoClip.SinLeer, e) }
-        val intentos = intentosDeVideo(forma)
-        bien = filmarComoSePueda(intentos, { salida.absoluteFile.parentFile!!.usableSpace < ESPACIO_MINIMO / 4 }) { i ->
+        val intentos = intentosDeVideo(forma, porPunto)
+        bien = conCadaLector(detras?.let { lectoresDe(context, it) }) { lector -> filmarComoSePueda(intentos, { salida.absoluteFile.parentFile!!.usableSpace < ESPACIO_MINIMO / 4 }) { i ->
             salida.delete()
-            filmar(i, i === intentos.last(), sonido, salida, dibujar) { avance(PARTE_DEL_SONIDO + it * (1 - PARTE_DEL_SONIDO)) }
-        }
+            filmar(i, i === intentos.last(), sonido, salida, dibujar, detras, lector) { avance(PARTE_DEL_SONIDO + it * (1 - PARTE_DEL_SONIDO)) }
+        } }
     } catch (e: CancellationException) {
         throw e
     } catch (e: FalloClip) {
@@ -272,20 +277,40 @@ internal class IntentoClip(val codec: String, val ancho: Int, val alto: Int, val
 private const val DE_MAS = 1.12
 
 /** Lo que pesará más o menos, para decirlo antes de crearlo. */
-fun pesoAproximado(forma: FormaClip, duraMs: Long): Long = ((bitsDeVideo(forma.ancho, forma.alto) + CALIDAD_SONIDO) / 8 * duraMs / 1000).let { (it * DE_MAS).toLong() }
+fun pesoAproximado(forma: FormaClip, duraMs: Long, porPunto: Float = BITS_POR_PUNTO): Long = ((bitsDeVideo(forma.ancho, forma.alto, porPunto) + CALIDAD_SONIDO) / 8 * duraMs / 1000).let { (it * DE_MAS).toLong() }
 
-internal fun bitsDeVideo(ancho: Int, alto: Int) = (ancho * alto * BITS_POR_PUNTO).toInt().coerceAtLeast(500_000)
+internal fun bitsDeVideo(ancho: Int, alto: Int, porPunto: Float = BITS_POR_PUNTO) = (ancho * alto * porPunto).toInt().coerceAtLeast(500_000)
 
-private fun intentosDeVideo(forma: FormaClip): List<IntentoClip> {
+private fun intentosDeVideo(forma: FormaClip, porPunto: Float): List<IntentoClip> {
     val todos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { c -> c.isEncoder && c.supportedTypes.any { it.equals(AVC, true) } }
     return tamanos(forma).flatMap { (ancho, alto) ->
         todos.filter { c ->
             runCatching { c.getCapabilitiesForType(AVC).run { videoCapabilities?.isSizeSupported(ancho, alto) == true && MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface in colorFormats } }.getOrDefault(false)
         }.flatMap { c ->
             // Se intenta sin preguntar: hay codificadores que dicen que no saben y sí saben. El que falla cae al otro modo.
-            listOf(true, false).filter { !it || android.os.Build.VERSION.SDK_INT >= 31 }.map { IntentoClip(c.name, ancho, alto, bitsDeVideo(ancho, alto), it) }
+            listOf(true, false).filter { !it || android.os.Build.VERSION.SDK_INT >= 31 }.map { IntentoClip(c.name, ancho, alto, bitsDeVideo(ancho, alto, porPunto), it) }
         }
     }
+}
+
+private typealias AbrirVideo = (Int, () -> Unit) -> CuadrosDeVideo
+
+private fun lectoresDe(context: Context, v: VideoDetras): List<AbrirVideo> {
+    val uri = Uri.parse(v.video.quien)
+    val lector = MediaExtractor()
+    val nombres = try {
+        lector.setDataSource(context, uri, null)
+        (0 until lector.trackCount).map(lector::getTrackFormat).firstOrNull { it.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/") }?.let(::decodificadores).orEmpty()
+    } catch (e: Exception) { throw FalloClip(MotivoClip.SinVideo, e) } finally { lector.release() }
+    return nombres.map { n -> { textura, alEsperar -> CuadrosDeVideo(context, uri, n, textura, v.inicioMs * 1000, alEsperar) } }
+}
+
+/** Si un lector de video del teléfono falla, aunque sea a la mitad, se prueba con el siguiente. Sin video detrás se filma una vez. */
+internal fun <T> conCadaLector(lectores: List<T>?, filmar: (T?) -> Boolean): Boolean {
+    if (lectores == null) return filmar(null)
+    var ultimo: Exception? = null
+    for (l in lectores) try { return filmar(l) } catch (e: FalloDeFuente) { ultimo = e }
+    throw FalloClip(MotivoClip.SinVideo, ultimo)
 }
 
 /** Hay teléfonos que dicen que pueden con un tamaño y fallan al empezar o a la mitad: se sigue con el intento siguiente, más pequeño, sin molestar a la persona. */
@@ -297,6 +322,8 @@ internal fun filmarComoSePueda(intentos: List<IntentoClip>, sinEspacio: () -> Bo
             return true
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FalloDeFuente) {
+            throw e
         } catch (e: Exception) {
             if (sinEspacio()) throw FalloClip(MotivoClip.SinEspacio, e)
             ultimo = e
@@ -305,7 +332,7 @@ internal fun filmarComoSePueda(intentos: List<IntentoClip>, sinEspacio: () -> Bo
     throw FalloClip(if (ultimo == null) MotivoClip.SinCodificador else MotivoClip.Otro, ultimo)
 }
 
-private fun filmar(intento: IntentoClip, ultimo: Boolean, sonido: SonidoListo, salida: File, dibujar: (Int, Int, Long, FloatArray?) -> DibujoClip, avance: (Float) -> Unit) {
+private fun filmar(intento: IntentoClip, ultimo: Boolean, sonido: SonidoListo, salida: File, dibujar: (Int, Int, Long, FloatArray?) -> DibujoDeVideo, detras: VideoDetras?, abrir: AbrirVideo?, avance: (Float) -> Unit) {
     val ancho = intento.ancho
     val alto = intento.alto
     val dibujo = dibujar(ancho, alto, sonido.duraUs / 1000, sonido.niveles)
@@ -313,6 +340,7 @@ private fun filmar(intento: IntentoClip, ultimo: Boolean, sonido: SonidoListo, s
     var muxer: MediaMuxer? = null
     var entrada: Surface? = null
     var gl: LienzoGl? = null
+    var cuadros: CuadrosDeVideo? = null
     try {
         codec.configure(MediaFormat.createVideoFormat(AVC, ancho, alto).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -366,10 +394,20 @@ private fun filmar(intento: IntentoClip, ultimo: Boolean, sonido: SonidoListo, s
             }
         }
 
+        var hecho = 0f
+        val sitio = detras?.let { d -> d.encuadre.dentro().sitio(d.video.ancho, d.video.alto, ancho.toFloat(), alto.toFloat()) }
+        val video = abrir?.invoke(lienzo.texturaVideo) { avance(hecho) }?.also { cuadros = it }
         for (n in 0 until total) {
+            hecho = n.toFloat() / total * 0.99f
             avance(n.toFloat() / total * 0.99f)
             recoger(false)
-            dibujo.pintar(c, n * 1000f / POR_SEGUNDO)
+            val ms = n * 1000f / POR_SEGUNDO
+            if (detras != null) {
+                video!!.irA(detras.inicioMs * 1000 + n * 1_000_000L / POR_SEGUNDO)
+                lienzo.ponerVideo(esquinasDelVideo(detras.video.giro, sitio!!, ancho.toFloat(), alto.toFloat(), dibujo.zoomDelFondo(ms)), video.matriz)
+                cuadro.eraseColor(0)
+            }
+            dibujo.pintar(c, ms)
             lienzo.mandar(cuadro, cuandoVaElCuadro(n))
         }
         codec.signalEndOfInputStream()
@@ -381,6 +419,7 @@ private fun filmar(intento: IntentoClip, ultimo: Boolean, sonido: SonidoListo, s
         archivo.stop()
         avance(1f)
     } finally {
+        cuadros?.soltar()
         runCatching { gl?.soltar() }
         runCatching { codec.release() }
         runCatching { entrada?.release() }

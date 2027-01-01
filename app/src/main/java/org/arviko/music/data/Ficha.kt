@@ -1,8 +1,6 @@
 package org.arviko.music.data
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -54,25 +52,7 @@ private fun detalle(context: Context, song: Song): String {
     ).joinToString(" · ")
 }
 
-private const val LADO_FOTO = 1000
-
 /** Copia la foto elegida dentro de la app, ya reducida; null si no se pudo leer. */
 suspend fun guardarFoto(context: Context, songId: Long, foto: Uri): String? = withContext(Dispatchers.IO) {
-    runCatching {
-        val medidas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(foto)!!.use { BitmapFactory.decodeStream(it, null, medidas) }
-        var paso = 1
-        while (minOf(medidas.outWidth, medidas.outHeight) / (paso * 2) >= LADO_FOTO) paso *= 2
-        val imagen = context.contentResolver.openInputStream(foto)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = paso }) }!!
-        val lado = minOf(imagen.width, imagen.height)
-        val cuadrada = Bitmap.createBitmap(imagen, (imagen.width - lado) / 2, (imagen.height - lado) / 2, lado, lado)
-        val final = if (lado > LADO_FOTO) Bitmap.createScaledBitmap(cuadrada, LADO_FOTO, LADO_FOTO, true) else cuadrada
-        val carpeta = File(context.filesDir, "fotos").apply { mkdirs() }
-        // Nombre nuevo cada vez: con el mismo, las portadas ya cargadas en memoria seguirían enseñando la foto anterior.
-        File(carpeta, "${songId}_${System.currentTimeMillis()}.jpg").also { f -> f.outputStream().use { final.compress(Bitmap.CompressFormat.JPEG, 90, it) } }.path
-    }.getOrNull()
-}
-
-fun borrarFotosViejas(context: Context, songId: Long, menos: String?) {
-    File(context.filesDir, "fotos").listFiles { f -> f.name.startsWith("${songId}_") && f.path != menos }?.forEach { it.delete() }
+    try { copiarFoto(context, "$songId", TipoFoto.Portada) { context.contentResolver.openInputStream(foto)!! } } catch (e: FotoNoValida) { null }
 }

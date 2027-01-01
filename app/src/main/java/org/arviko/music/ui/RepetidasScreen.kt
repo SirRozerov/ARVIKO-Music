@@ -27,7 +27,7 @@ fun RepetidasScreen(vm: MusicViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val songs by vm.songs.collectAsState()
     val grupos = remember(songs) { buscarRepetidas(songs) }
-    val borrar = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r -> if (r.resultCode == Activity.RESULT_OK) vm.refresh() }
+    val borrar = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r -> if (r.resultCode == Activity.RESULT_OK) vm.trasBorrar(vm.porBorrar); vm.porBorrar = emptyList() }
     Column {
         BackHeader("Canciones repetidas", onBack = onBack)
         if (grupos.isEmpty()) PantallaVacia(Ico.Check, "No encontré canciones repetidas.", mood = MascotMood.Clapping)
@@ -43,6 +43,7 @@ fun RepetidasScreen(vm: MusicViewModel, onBack: () -> Unit) {
                                 Text(s.path.ifBlank { s.artist }, color = TextSoft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (Build.VERSION.SDK_INT >= 30 && !s.fromTelegram) TextButton({
+                                vm.porBorrar = listOf(s)
                                 val req = MediaStore.createDeleteRequest(context.contentResolver, listOf(s.uri))
                                 borrar.launch(IntentSenderRequest.Builder(req.intentSender).build())
                             }) { Text("Borrar") }

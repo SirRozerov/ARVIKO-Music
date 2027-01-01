@@ -63,4 +63,19 @@ class ChatsTest {
         assertEquals("/x/foto.jpg", ruta)
         assertEquals(listOf(77), puerto.de<TdApi.DownloadFile>().map { it.fileId })
     }
+
+    @Test fun soloSeUneAlCanalCuandoSePide() = runBlocking {
+        var estado: TdApi.ChatMemberStatus = TdApi.ChatMemberStatusLeft()
+        val puerto = PuertoFalso { f ->
+            when (f) {
+                is TdApi.GetChat -> canal(1, "Radio")
+                is TdApi.GetSupergroup -> TdApi.Supergroup().apply { status = estado }
+                is TdApi.JoinChat -> { estado = TdApi.ChatMemberStatusMember(); TdApi.ChatJoinResultSuccess() }
+                else -> error(400, "no esperado: $f")
+            }
+        }
+        val r = RepoChats(puerto)
+        org.junit.Assert.assertFalse(r.estoyDentro(1)); assertTrue(puerto.de<TdApi.JoinChat>().isEmpty())
+        assertTrue(r.unirse(1)); assertTrue(r.estoyDentro(1)); assertEquals(1, puerto.de<TdApi.JoinChat>().size)
+    }
 }

@@ -1,10 +1,17 @@
 package org.arviko.music
 
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import android.app.Application
 import org.arviko.music.data.Library
 
 class App : Application() {
-    override fun onCreate() { super.onCreate(); org.arviko.music.data.Settings.init(this); org.arviko.music.data.Monedas.init(this); org.arviko.music.widget.WidgetMusic.cambiarSuena(this, false) }
+    override fun onCreate() { super.onCreate(); kotlinx.coroutines.MainScope().launch { org.arviko.music.acerca.ArtistasRecomendados.leer(this@App) }; org.arviko.music.data.Settings.init(this); org.arviko.music.data.Ocultos.init(this); org.arviko.music.data.Monedas.init(this); org.arviko.music.data.Bailes.init(this); org.arviko.music.widget.WidgetMusic.cambiarSuena(this, false)
+        kotlinx.coroutines.MainScope().launch { combine(org.arviko.music.data.Monedas.accesorios, org.arviko.music.data.Monedas.aspecto) { a, b -> a to b }.drop(1).collect { org.arviko.music.widget.WidgetMusic.pintar(this@App) } }
+    }
+
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); org.arviko.music.ui.CoverCache.soltar(level) }
 
     val library by lazy { Library(this) }
     // Uno solo para toda la app: si cada pantalla creara el suyo, el temporizador de sueño se perdería al volver a abrirla.

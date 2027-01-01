@@ -137,4 +137,17 @@ class BaseTest {
         val r = calcularResumen(listOf(p), mapOf(1L to cancion), Periodo.Semana)
         assertEquals(1, r.reproducciones); assertEquals(1L, r.minutos); assertEquals(1, r.racha)
     }
+
+    @Test fun lasReproduccionesDeAntesRecibenSuNombreYLasOcultasLoPierden() = runBlocking {
+        baseVieja()
+        val db = MusicDb.create(app); val dao = db.dao()
+        val siete = Song(7, "Siete", "Alguien", "", 1, 1000); val ocho = Song(8, "Ocho", "Otra", "", 1, 1000)
+        dao.ponerNombresAlDia(mapOf(7L to siete, 8L to ocho), emptySet())
+        assertEquals(mapOf(7L to "Siete", 8L to "Ocho", 9L to ""), dao.todasLasReproducciones().associate { it.songId to it.titulo })
+        dao.ponerNombresAlDia(mapOf(7L to siete.copy(title = "Siete y media")), setOf(8L))
+        assertEquals(mapOf(7L to "Siete y media", 8L to "", 9L to ""), dao.todasLasReproducciones().associate { it.songId to it.titulo })
+        dao.ponerNombresAlDia(emptyMap(), emptySet())
+        assertEquals("borrada del teléfono, su nombre se queda", "Siete y media", dao.todasLasReproducciones().first { it.songId == 7L }.titulo)
+        db.close()
+    }
 }

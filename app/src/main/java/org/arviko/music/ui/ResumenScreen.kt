@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,9 +24,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.arviko.music.MusicViewModel
+import org.arviko.music.data.Catalogo
 import org.arviko.music.data.Periodo
 import org.arviko.music.data.Resumen
 import org.arviko.music.data.calcularResumen
+import org.arviko.music.data.claveDeArtista
 
 @Composable
 private fun rememberResumen(vm: MusicViewModel, periodo: Periodo): Resumen {
@@ -36,24 +40,6 @@ private fun rememberResumen(vm: MusicViewModel, periodo: Periodo): Resumen {
 internal fun horaTexto(h: Int?) = if (h == null) "—" else "%d:00".format(h)
 
 @Composable
-fun TusNumerosCard(vm: MusicViewModel, onOpen: (Periodo) -> Unit) {
-    val r = rememberResumen(vm, Periodo.Semana)
-    Row(
-        Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).fillMaxWidth().clip(FormaCaja).background(Card).aparecer(0).pulsable()
-            .clickable(onClickLabel = "Ver tus números") { onOpen(Periodo.Semana) }.heightIn(min = 66.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (r.reproducciones == 0) TextoQueCabe("Escucha música y aquí verás tu semana.", MaterialTheme.typography.bodyMedium, Modifier.weight(1f), color = TextSoft, maxLineas = 3)
-        else {
-            Dato("${r.minutos}", "min esta semana", Modifier.weight(1.15f))
-            Dato("${r.racha}", if (r.racha == 1) "día seguido" else "días seguidos", Modifier.weight(1f))
-            Dato(horaTexto(r.horaFavorita), "hora favorita", Modifier.weight(1f))
-        }
-        Icon(Ico.ArrowRight, null, tint = TextSoft, modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
 private fun Dato(valor: String, texto: String, modifier: Modifier = Modifier) {
     Column(modifier) {
         TextoAjustado(valor, MaterialTheme.typography.titleLarge)
@@ -62,19 +48,24 @@ private fun Dato(valor: String, texto: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ResumenScreen(vm: MusicViewModel, inicial: Periodo, onLogros: () -> Unit, onBack: () -> Unit) {
+fun ResumenScreen(vm: MusicViewModel, inicial: Periodo, onLogros: () -> Unit, onAnteriores: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val ambito = rememberCoroutineScope()
     var periodo by remember { mutableStateOf(inicial) }
     val r = rememberResumen(vm, periodo)
+    val songs by vm.songs.collectAsState()
+    val caras = remember(songs, r.artistas) { val claves = r.artistas.take(5).mapTo(HashSet()) { claveDeArtista(it.first) }; Catalogo.de(songs).artistas.filter { it.clave in claves }.associate { it.clave to it.canciones } }
     Column {
         BackHeader("Tus números", onBack = onBack)
-        LazyColumn(contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val desplazada = rememberLazyListState()
+        val entrando = rememberEntrando(desplazada, r.reproducciones > 0)
+        LazyColumn(state = desplazada, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             item {
                 Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Periodo.entries.forEach { p -> Pill(p.etiqueta, p == periodo) { periodo = p } }
                 }
             }
+            item { SettingsRow(Ico.Clock, "Resúmenes anteriores", "Tus semanas, meses y años en imágenes", onAnteriores) }
             item { FilaLogros(vm, onLogros) }
             if (r.reproducciones == 0) item { EmptyState(Ico.Flame, "Todavía no hay reproducciones en este periodo.", mood = MascotMood.Headphones) }
             else {
@@ -89,7 +80,7 @@ fun ResumenScreen(vm: MusicViewModel, inicial: Periodo, onLogros: () -> Unit, on
                 item { SectionTitle("Canciones más escuchadas", Modifier.offset(x = (-8).dp)) }
                 items(r.canciones.take(10).size) { i ->
                     val (s, n) = r.canciones[i]
-                    Row(Modifier.fillMaxWidth().clip(FormaFila).background(Card).aparecer(i).heightIn(min = 54.dp).padding(start = 12.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clip(FormaFila).background(Card).aparecer(i, entrando).heightIn(min = 54.dp).padding(start = 12.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", style = MaterialTheme.typography.titleSmall, color = TextSoft, modifier = Modifier.width(26.dp))
                         CoverArt(s, 42.dp, RoundedCornerShape(9.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -103,8 +94,9 @@ fun ResumenScreen(vm: MusicViewModel, inicial: Periodo, onLogros: () -> Unit, on
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         r.artistas.take(5).forEach { (a, n) ->
-                            Row(Modifier.fillMaxWidth().clip(FormaFila).background(Card).heightIn(min = 46.dp).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(a, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth().clip(FormaFila).background(Card).heightIn(min = 54.dp).padding(start = 12.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CoverArtDe(caras[claveDeArtista(a)].orEmpty(), 42.dp, CircleShape)
+                                Text(a, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(plural(n, "vez", "veces"), color = TextSoft, style = MaterialTheme.typography.bodySmall)
                             }
                         }

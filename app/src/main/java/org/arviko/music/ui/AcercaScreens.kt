@@ -19,8 +19,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.arviko.music.acerca.Actualizacion
+import org.arviko.music.acerca.ArtistasRecomendados
 import org.arviko.music.acerca.Enlaces
 import org.arviko.music.acerca.EstadoActualizacion
 import org.arviko.music.acerca.VersionNueva
@@ -29,8 +33,11 @@ import org.arviko.music.telegram.RedWifi
 
 object NovedadUi { var cambios by mutableIntStateOf(0) }
 
-fun codigoInstalado(c: Context): Int =
-    runCatching { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode.toInt() }.getOrDefault(0)
+/** Nulo si no se pudo leer: con un 0 cualquier versión publicada parecería nueva. */
+fun codigoInstalado(c: Context): Int? =
+    runCatching { PackageInfoCompat.getLongVersionCode(c.packageManager.getPackageInfo(c.packageName, 0)).toInt() }.getOrNull()
+
+fun versionInstalada(c: Context): String = listOfNotNull(nombreInstalado(c).ifEmpty { null }, codigoInstalado(c)?.let { "($it)" }).joinToString(" ")
 
 fun nombreInstalado(c: Context): String =
     runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName.orEmpty() }.getOrDefault("")
@@ -106,6 +113,7 @@ fun TarjetaActualizar() {
                     buscando = true
                     alcance.launch {
                         resultado = Actualizacion.buscar(Enlaces.URL_VERSION, codigoInstalado(c)).also { r -> if (r is EstadoActualizacion.Nueva) { VersionNueva.guardar(c, r.v); NovedadUi.cambios++ } }
+                        launch { ArtistasRecomendados.ponerAlDia(c) }
                         buscando = false
                     }
                 }
@@ -130,7 +138,7 @@ fun ActualizacionesScreen(onBack: () -> Unit) {
         BackHeader("Actualizaciones", onBack = onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TarjetaActualizar()
-            SettingsSwitch(Ico.Clock, "Buscar al abrir la app", "Mira la web de ARVIKO; no envía datos tuyos", auto) { Settings.setUpdAuto(it) }
+            SettingsSwitch(Ico.Clock, "Buscar al abrir la app", "Y al volver a ella. Mira la web de ARVIKO; no envía datos tuyos", auto) { Settings.setUpdAuto(it) }
             if (auto) SettingsSwitch(Ico.Info, "Solo con Wi-Fi", "Para no gastar datos del móvil", soloWifi) { Settings.setUpdWifi(it) }
         }
     }
@@ -155,8 +163,14 @@ fun TarjetaVersionNueva() {
     }
 }
 
-suspend fun buscarAlAbrir(c: Context) {
+suspend fun buscarAlAbrir(c: Context) = buscarAlAbrir(c, { Actualizacion.buscar(Enlaces.URL_VERSION, codigoInstalado(c)) }, { ArtistasRecomendados.ponerAlDia(c) })
+
+private val turnoAlAbrir = Mutex()
+
+internal suspend fun buscarAlAbrir(c: Context, buscar: suspend () -> EstadoActualizacion, artistas: suspend () -> Unit) = turnoAlAbrir.withLock {
     val red = RedWifi(c)
     val permitida = if (Settings.updWifi.value) red.hayWifi() else red.hayRed()
-    if (VersionNueva.alAbrir(c, codigoInstalado(c), Settings.updAuto.value, permitida)) NovedadUi.cambios++
+    if (!VersionNueva.vaAMirar(c, Settings.updAuto.value, permitida)) return@withLock
+    if (VersionNueva.alAbrir(c, codigoInstalado(c), Settings.updAuto.value, permitida, buscar = buscar)) NovedadUi.cambios++
+    artistas()
 }

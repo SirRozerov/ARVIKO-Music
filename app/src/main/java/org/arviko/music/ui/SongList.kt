@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
-import kotlinx.coroutines.flow.first
 import org.arviko.music.MusicViewModel
 import org.arviko.music.data.EnLista
 import org.arviko.music.data.Repeticiones
@@ -44,7 +43,7 @@ fun SongList(
     if (selecting) BackHandler { selected = emptySet() }
     // Una lista puede tener la misma canción dos veces; con la clave repetida Compose cierra la app al desplazar.
     var filas by remember(songs) { val r = Repeticiones(); mutableStateOf(songs.map { r.siguiente(it.id) to it }) }
-    val chosen = filas.filter { it.first in selected }.map { it.second }
+    val chosen = if (selecting) filas.filter { it.first in selected }.map { it.second } else emptyList()
     val arrastre = rememberArrastre(
         lista, esMovible = { k -> filas.any { claveDe(it.first) == k } },
         alPasar = { que, destino, despues ->
@@ -54,9 +53,7 @@ fun SongList(
         alSoltar = { onReorder?.invoke(filas.map { it.first }) },
     )
 
-    // Solo entran animadas las de la primera pantalla: al bajar deprisa, las demás saldrían en blanco mientras aparecen.
-    var entrando by remember { mutableStateOf(true) }
-    LaunchedEffect(lista, filas.isEmpty()) { if (filas.isNotEmpty()) { kotlinx.coroutines.withTimeoutOrNull(600) { snapshotFlow { lista.isScrollInProgress }.first { it } }; entrando = false } }
+    val entrando = rememberEntrando(lista, filas.isNotEmpty())
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(state = lista, contentPadding = PaddingValues(bottom = finDeLista() + if (selecting) 220.dp else 0.dp)) {
@@ -80,13 +77,14 @@ fun SongList(
                     onFavorite = { vm.toggleFavorite(song) },
                     onMore = { menuSong = song to sitio },
                     modifier = if (onReorder == null) Modifier.animateItem(fadeInSpec = null).aparecer(index, entrando) else filaMovible(arrastre, clave),
+                    vuela = true,
                     asa = if (onReorder == null || filas.size < 2) null else ({
                         Icon(Ico.List, "Arrastrar para mover", tint = TenueIcono, modifier = Modifier.size(38.dp, 44.dp).arrastrar(arrastre, clave).padding(horizontal = 10.dp, vertical = 13.dp))
                     }),
                 )
             }
         }
-        BarraRapida(lista, filas.size) { i -> filas.getOrNull(i)?.let { letra(it.second) } }
+        BarraRapida(lista, filas.size) { i -> filas.getOrNull(if (header == null) i else (i - 1).coerceAtLeast(0))?.let { letra(it.second) } }
         AnimatedVisibility(selecting, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             SelectionBar(
                 count = selected.size,
@@ -97,6 +95,7 @@ fun SongList(
                 onCancel = { selected = emptySet() },
                 onSend = { if (enviarCanciones(context, chosen.distinctBy { it.id })) selected = emptySet() },
                 onDelete = { borrando = chosen.distinctBy { it.id } },
+                onHide = { vm.ocultar(chosen); selected = emptySet() },
                 onRemove = onRemove?.let { remove -> { remove(selected); selected = emptySet() } },
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = LocalAltoInferior.current),
             )
@@ -214,6 +213,7 @@ fun MenuDeCancion(song: Song, vm: MusicViewModel, onDismiss: () -> Unit, onSelec
             if (onSelect != null) opcion(Ico.Check, "Seleccionar varias", action = onSelect)
             if (!song.fromTelegram) opcion(Ico.Note, "Usar como tono de llamada") { android.widget.Toast.makeText(context, ponerTono(context, song), android.widget.Toast.LENGTH_LONG).show() }
             if (onRemove != null) opcion(Ico.Close, "Quitar de la lista", action = onRemove)
+            if (!song.sinGuardar) opcion(Ico.OjoTachado, "Ocultar canción") { vm.ocultar(listOf(song)) }
             opcion(Ico.Close, "Borrar del teléfono", cerrar = false) { borrar.preguntar() }
         }
     }
@@ -225,8 +225,10 @@ fun Tirador() = Box(Modifier.padding(top = 10.dp, bottom = 12.dp).size(34.dp, 4.
 // Cambiar el tono del teléfono exige un permiso especial que se da en una pantalla del sistema.
 private fun ponerTono(context: android.content.Context, song: Song): String {
     if (!android.provider.Settings.System.canWrite(context)) {
-        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:${context.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        return "Dale permiso a ARVIKO Music y vuelve a elegir «Usar como tono»"
+        return runCatching {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:${context.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            "Dale permiso a ARVIKO Music y vuelve a elegir «Usar como tono»"
+        }.getOrDefault("Este teléfono no deja cambiar el tono desde aquí")
     }
     return runCatching {
         android.media.RingtoneManager.setActualDefaultRingtoneUri(context, android.media.RingtoneManager.TYPE_RINGTONE, song.uri)

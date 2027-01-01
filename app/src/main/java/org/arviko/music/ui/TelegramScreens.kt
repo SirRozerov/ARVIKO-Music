@@ -63,7 +63,7 @@ import org.arviko.music.telegram.*
 
 private val Rojo @Composable get() = RojoAviso
 const val ENTRAR_OTRA_VEZ = "Telegram pide que entres otra vez. Tus canciones, tus listas y los canales que elegiste siguen aquí."
-const val AVISO_LEGAL = "Solo ves canales y grupos que ya sigues. ARVIKO no incluye música ni te lleva a ella. Respeta los derechos de autor.\n\nARVIKO Music usa la API de Telegram, pero no es una app de Telegram ni está respaldada por Telegram. En los canales verás los anuncios que pone Telegram; ARVIKO no gana nada con ellos."
+const val AVISO_LEGAL = "Ves los canales y grupos que ya sigues, y los de «Artistas recomendados» si los abres tú. ARVIKO no incluye música. Respeta los derechos de autor.\n\nARVIKO Music usa la API de Telegram, pero no es una app de Telegram ni está respaldada por Telegram. En los canales verás los anuncios que pone Telegram; ARVIKO no gana nada con ellos."
 
 @Composable
 fun TelegramScreen(vm: TelegramViewModel, onOpenChat: (ChatTg) -> Unit, onBack: () -> Unit) {
@@ -234,7 +234,7 @@ private fun PasoCodigo(vm: TelegramViewModel, telefono: String) {
         CampoTexto(codigo, { codigo = it.filter(Char::isDigit) }, "Código", Modifier.fillMaxWidth(), teclado = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
         ErrorYEspera(vm, restante)
         BotonContinuar(vm, restante, codigo.isNotEmpty()) { vm.enviarCodigo(codigo) }
-        TextButton({ vm.limpiarError(); otroNumero = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Usar otro número") }
+        TextButton({ vm.dejarIntento(); otroNumero = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Usar otro número") }
     }
 }
 
@@ -250,7 +250,7 @@ private fun PasoClave(vm: TelegramViewModel, pista: String) {
         CampoTexto(clave, { clave = it }, "Clave", Modifier.fillMaxWidth(), teclado = KeyboardOptions(keyboardType = KeyboardType.Password), tapar = PasswordVisualTransformation())
         ErrorYEspera(vm, restante)
         BotonContinuar(vm, restante, clave.isNotEmpty()) { vm.enviarClave2fa(clave) }
-        TextButton({ vm.limpiarError(); otroNumero = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Usar otro número") }
+        TextButton({ vm.dejarIntento(); otroNumero = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Usar otro número") }
     }
 }
 
@@ -327,14 +327,14 @@ private fun ListaDeChats(vm: TelegramViewModel, onOpenChat: (ChatTg) -> Unit) {
                 item { Text("Activa los que quieras tener en Descargas. ARVIKO mira si hay canciones nuevas solo en esos.", Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = TextSoft, style = MaterialTheme.typography.bodySmall) }
                 item { SeccionChats("Canales", canales.size) }
                 if (canales.isEmpty()) item { Text(if (busqueda.isBlank()) "No sigues ningún canal con audios que se puedan guardar." else "Nada con ese nombre.", color = TextSoft) }
-                items(canales, key = { it.id }) { ChatFila(vm, it, it.id in revisar, onOpenChat) }
+                items(canales, key = { it.id }, contentType = { "chat" }) { ChatFila(vm, it, it.id in revisar, onOpenChat) }
                 item { SeccionChats("Grupos", grupos.size) }
                 if (grupos.isEmpty()) item { Text(if (busqueda.isBlank()) "No estás en ningún grupo con audios que se puedan guardar." else "Nada con ese nombre.", color = TextSoft) }
-                items(grupos, key = { it.id }) { ChatFila(vm, it, it.id in revisar, onOpenChat) }
+                items(grupos, key = { it.id }, contentType = { "chat" }) { ChatFila(vm, it, it.id in revisar, onOpenChat) }
                 val bots = filtrarChats(c.chats.bots, busqueda)
                 if (bots.isNotEmpty()) {
                     item { SeccionChats("Bots que usas", bots.size) }
-                    items(bots, key = { it.id }) { ChatFila(vm, it, it.id in revisar, onOpenChat) }
+                    items(bots, key = { it.id }, contentType = { "chat" }) { ChatFila(vm, it, it.id in revisar, onOpenChat) }
                 }
                 item {
                     Spacer(Modifier.height(12.dp))
@@ -447,36 +447,61 @@ fun ChatAudiosScreen(vm: TelegramViewModel, chatId: Long, titulo: String, onBack
     val progreso by vm.progreso.collectAsState()
     val ya by remember(vm) { vm.tg.descargadas() }.collectAsState(emptySet())
     val anuncio by vm.anuncio.collectAsState()
-    val lista = if (estado.chatId == chatId) estado else AudiosDeChat(chatId, cargando = true)
+    val hallados by vm.hallados.collectAsState()
+    val encontradas by vm.encontradas.collectAsState()
+    var texto by rememberSaveable(chatId) { mutableStateOf("") }
+    val busqueda = texto.trim()
+    val buscando = busqueda.isNotEmpty()
+    LaunchedEffect(chatId, busqueda) { vm.buscarEnCanal(chatId, busqueda) }
+    val canal = if (estado.chatId == chatId) estado else AudiosDeChat(chatId, cargando = true)
+    val lista = when {
+        !buscando -> canal
+        hallados.chatId == chatId && hallados.busqueda == busqueda -> hallados
+        else -> AudiosDeChat(chatId, cargando = true, busqueda = busqueda)
+    }
     val elegibles = elegiblesParaBajar(lista.audios, ya)
-    val aBajar = lista.audios.filter { claveDe(it) in elegidas && claveDe(it) !in ya }
+    val aBajar = remember(canal.audios, encontradas, elegidas, ya) { juntarAudios(canal.audios, encontradas).filter { claveDe(it) in elegidas && claveDe(it) !in ya } }
 
     val reproductor by vm.reproductor.collectAsState()
     val eligiendo = elegidas.isNotEmpty()
     val sonandoClave by produceState<ClaveAudio?>(null, reproductor.currentId, ya) { value = reproductor.currentId?.let { vm.claveDeCancion(it) } }
+    BackHandler(buscando) { texto = "" }
     BackHandler(eligiendo) { vm.elegidas.value = emptySet() }
 
-    Escuchador(vm) { escuchar -> Descargador(vm) { pedir ->
+    var todoConDatos by remember { mutableStateOf(false) }
+    if (todoConDatos) AvisoEscucharConDatos(canal.audios.firstOrNull()?.tamanoBytes ?: 0L, { todoConDatos = false }) { todoConDatos = false; vm.tg.datosParaEscuchar = true; vm.escucharTodo(chatId) }
+    Escuchador(vm, entre = lista.audios.takeIf { buscando }) { escuchar -> Descargador(vm) { pedir ->
         CabeceraQueSeVa({
             BackHeader(titulo, onBack = onBack)
+            if (buscando || canal.audios.isNotEmpty()) CampoTexto(
+                texto, { texto = it }, if (anchoUtil() < 330f) "Buscar" else "Buscar en todo el canal", Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), Ico.Search,
+                alFinal = { if (texto.isNotEmpty()) IconButton({ texto = "" }) { Icon(Ico.Close, "Borrar", tint = TextSoft, modifier = Modifier.size(18.dp)) } },
+            )
             AvisoBanner(vm)
             if (aBajar.isNotEmpty()) BarraDeElegidas(aBajar, { pedir(aBajar) }, { vm.elegidas.value = emptySet() })
         }) {
-            val rueda = rememberLazyListState()
+            val ruedaCanal = rememberLazyListState()
+            val ruedaBusqueda = rememberSaveable(busqueda, saver = LazyListState.Saver) { LazyListState() }
+            val rueda = if (buscando) ruedaBusqueda else ruedaCanal
             CuentaVisitas(rueda, lista.audios, { it.mensajeId }, vm::seVieron)
             LazyColumn(state = rueda, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 item {
                     Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryButton("Crear lista con lo descargado de este canal", Ico.Queue, Modifier.fillMaxWidth()) { vm.crearListaDeCanal(chat) }
+                        if (!buscando && lista.audios.isNotEmpty()) PrimaryButton("Reproducir todo", Ico.Play, Modifier.fillMaxWidth()) { if (vm.tg.datosParaEscuchar || vm.tg.hayWifi()) vm.escucharTodo(chatId) else todoConDatos = true }
+                        if (!buscando) SecondaryButton("Crear lista con lo descargado de este canal", Ico.Queue, Modifier.fillMaxWidth()) { vm.crearListaDeCanal(chat) }
                         if (lista.audios.isNotEmpty()) Text(if (eligiendo) "Toca las que quieras bajar." else "Toca una canción para escucharla sin guardarla. Deja el dedo sobre una para elegir varias.", color = TextSoft, style = MaterialTheme.typography.bodySmall)
                         if (elegibles.isNotEmpty()) TextButton({
-                            vm.elegidas.value = if (elegibles.all { claveDe(it) in elegidas }) emptySet() else elegibles.map(::claveDe).toSet()
+                            val estas = elegibles.map(::claveDe).toSet()
+                            vm.elegidas.value = if (elegidas.containsAll(estas)) elegidas - estas else elegidas + estas
                         }) { Text(if (elegibles.all { claveDe(it) in elegidas }) "Quitar la selección" else "Elegir todas las que faltan") }
                     }
                 }
-                anuncio?.takeIf { it.chatId == chatId }?.let { a -> item(key = "anuncio") { FilaAnuncio(a, { vm.anuncioVisto(a) }) { vm.anuncioAbierto(a) } } }
-                if (lista.audios.isEmpty() && !lista.cargando && lista.error == null) item { EmptyState(Ico.Note, "No encontré audios que se puedan guardar en este chat.") }
-                items(lista.audios, key = { it.mensajeId }) { a ->
+                anuncio?.takeIf { !buscando && it.chatId == chatId }?.let { a -> item(key = "anuncio") { FilaAnuncio(a, { vm.anuncioVisto(a) }) { vm.anuncioAbierto(a) } } }
+                if (lista.audios.isEmpty() && !lista.cargando && lista.error == null) item {
+                    if (buscando) EmptyState(Ico.Search, "No encontré «$busqueda» aquí. Prueba con una palabra completa del título o del artista.", mood = MascotMood.Searching)
+                    else EmptyState(Ico.Note, "No encontré audios que se puedan guardar en este chat.")
+                }
+                items(lista.audios, key = { it.mensajeId }, contentType = { "audio" }) { a ->
                     val clave = claveDe(a)
                     FilaAudio(
                         a, clave in ya, clave in elegidas, progreso[clave], { vm.alternarElegida(clave) }, { vm.cancelar(clave) }, { vm.descartarFallo(clave) },
@@ -487,7 +512,7 @@ fun ChatAudiosScreen(vm: TelegramViewModel, chatId: Long, titulo: String, onBack
                     Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         lista.error?.let { Text(it.texto, color = Rojo) }
                         if (lista.cargando) CircularProgressIndicator(color = ArvikoBlueLight)
-                        else if (!lista.terminado) SecondaryButton(if (lista.error != null) "Probar otra vez" else "Cargar más", modifier = Modifier.fillMaxWidth()) { vm.cargarMasAudios() }
+                        else if (!lista.terminado) SecondaryButton(if (lista.error != null) "Probar otra vez" else "Cargar más", modifier = Modifier.fillMaxWidth()) { if (buscando) vm.cargarMasHallados() else vm.cargarMasAudios() }
                         else if (lista.audios.isNotEmpty()) Text("No hay más.", color = TextSoft)
                     }
                 }
@@ -543,7 +568,7 @@ private fun BarraDeElegidas(aBajar: List<AudioTg>, onBajar: () -> Unit, onQuitar
 fun FilaAudio(
     audio: AudioTg, yaDescargada: Boolean, elegida: Boolean, progreso: Progreso?,
     onElegir: () -> Unit, onCancelar: () -> Unit, onDescartar: () -> Unit,
-    eligiendo: Boolean = true, actual: Boolean = false, sonando: Boolean = false, onEscuchar: () -> Unit = {}, onBajar: () -> Unit = {},
+    eligiendo: Boolean = true, actual: Boolean = false, sonando: Boolean = false, onEscuchar: () -> Unit = {}, onBajar: () -> Unit = {}, sePuedenVarias: Boolean = true,
 ) {
     val bajando = progreso != null && progreso !is Progreso.Fallo
     val sePuedeElegir = !yaDescargada && !bajando
@@ -551,8 +576,8 @@ fun FilaAudio(
     Row(
         Modifier.fillMaxWidth().clip(FormaFila).background(fondo)
             .combinedClickable(
-                enabled = !eligiendo || sePuedeElegir, onClickLabel = if (eligiendo) "Elegir" else "Escuchar", onLongClickLabel = if (sePuedeElegir) "Elegir varias" else null,
-                onLongClick = if (sePuedeElegir) onElegir else null, onClick = if (eligiendo) onElegir else onEscuchar,
+                enabled = !eligiendo || sePuedeElegir, onClickLabel = if (eligiendo) "Elegir" else "Escuchar", onLongClickLabel = if (sePuedeElegir && sePuedenVarias) "Elegir varias" else null,
+                onLongClick = if (sePuedeElegir && sePuedenVarias) onElegir else null, onClick = if (eligiendo) onElegir else onEscuchar,
             ).heightIn(min = 58.dp).padding(start = 8.dp, end = if (eligiendo) 8.dp else 0.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -635,17 +660,17 @@ internal fun BotonBajar(progreso: Progreso?, ya: Boolean, chico: Boolean, alToca
 
 /** Avisa antes de escuchar con datos móviles; basta con aceptarlo una vez mientras la app sigue abierta. */
 @Composable
-private fun Escuchador(vm: TelegramViewModel, contenido: @Composable (pedir: (AudioTg, yaLaTiene: Boolean) -> Unit) -> Unit) {
+internal fun Escuchador(vm: TelegramViewModel, entre: List<AudioTg>? = null, contenido: @Composable (pedir: (AudioTg, yaLaTiene: Boolean) -> Unit) -> Unit) {
     var pide by remember { mutableStateOf<AudioTg?>(null) }
-    contenido { a, yaLaTiene -> if (yaLaTiene || vm.tg.datosParaEscuchar || vm.tg.hayWifi()) vm.escuchar(a) else pide = a }
-    pide?.let { a -> AvisoEscucharConDatos(a, { pide = null }) { pide = null; vm.tg.datosParaEscuchar = true; vm.escuchar(a) } }
+    contenido { a, yaLaTiene -> if (yaLaTiene || vm.tg.datosParaEscuchar || vm.tg.hayWifi()) vm.escuchar(a, entre) else pide = a }
+    pide?.let { a -> AvisoEscucharConDatos(a.tamanoBytes, { pide = null }) { pide = null; vm.tg.datosParaEscuchar = true; vm.escuchar(a, entre) } }
 }
 
 @Composable
-internal fun AvisoEscucharConDatos(a: AudioTg, onDismiss: () -> Unit, onOk: () -> Unit) = AlertDialog(
+internal fun AvisoEscucharConDatos(bytes: Long, onDismiss: () -> Unit, onOk: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss, containerColor = CardHigh,
     title = { Text("No hay Wi-Fi") },
-    text = { Text("Escuchar esta canción gasta casi los mismos datos que descargarla${if (a.tamanoBytes > 0) " (${bytesLegibles(a.tamanoBytes)})" else ""}. Las que suenen después también gastan.", Modifier.verticalScroll(rememberScrollState())) },
+    text = { Text("Escuchar esta canción gasta casi los mismos datos que descargarla${if (bytes > 0) " (${bytesLegibles(bytes)})" else ""}. Las que suenen después también gastan.", Modifier.verticalScroll(rememberScrollState())) },
     confirmButton = { TextButton(onOk) { Text("Escuchar con datos") } },
     dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
 )
@@ -720,7 +745,7 @@ private fun ResultadosRevision(vm: TelegramViewModel, r: Revision.Resultados) {
                     if (canal.resultado.audios.isEmpty() && canal.resultado.error == null) return@forEach
                     item(key = "t${canal.resultado.chatId}") { SectionTitle("${canal.titulo} (${canal.resultado.audios.size})") }
                     if (canal.resultado.error != null) item(key = "e${canal.resultado.chatId}") { Text("No pude revisar este canal.", color = Rojo, modifier = Modifier.padding(start = 20.dp)) }
-                    items(canal.resultado.audios, key = ::claveDeFila) { a ->
+                    items(canal.resultado.audios, key = ::claveDeFila, contentType = { "audio" }) { a ->
                         val clave = claveDe(a)
                         FilaAudio(a, clave in ya, clave in elegidas, progreso[clave], { vm.alternarElegidaRevision(clave) }, { vm.cancelar(clave) }, { vm.descartarFallo(clave) })
                     }

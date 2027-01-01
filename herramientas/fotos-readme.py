@@ -8,6 +8,7 @@ DE, A = os.path.join(RAIZ, "app/build/capturas"), os.path.join(RAIZ, "docs/img")
 # Antes hay que sacar las capturas de colores: FONDO=Oscuro con COLOR=Azul, COLOR=Verde y COLOR=Morado, TIENDA=1 con FONDO=Oscuro y COLOR=Azul, y ASPECTOS=1.
 PANTALLAS = {
     "app-Oscuro-Azul-Inicio": "inicio",
+    "app-Oscuro-Azul-resumen": "resumen",
     "app-aspecto-null-reproductor": "reproductor",
     "app-letra": "letra",
     "app-Oscuro-Verde-Pistas": "pistas",
@@ -52,7 +53,7 @@ for modo, a in MASCOTA.items():
         sys.exit(f"Faltan los fotogramas de {modo}")
     cuadros = []
     for r in rutas:
-        im = Image.open(r).convert("RGBA").resize((256, 256), Image.NEAREST)
+        im = Image.open(r).convert("RGBA").resize((256, 256), Image.LANCZOS)
         p = im.convert("RGB").quantize(255, dither=Image.Dither.NONE)
         p.paste(255, im.getchannel("A").point(lambda v: 255 if v < 128 else 0))
         cuadros.append(p)

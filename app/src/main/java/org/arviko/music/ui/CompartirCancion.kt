@@ -51,10 +51,12 @@ import java.io.File
 private const val MAX_LINEAS = 4
 private const val VOLVIENDO_MS = 700L
 
-/** Hoja para mandar una canción a los amigos: como foto o como video corto. */
+internal enum class Pestana(val nombre: String) { Foto("Foto"), Video("Video"), Edit("Edit") }
+
+/** Hoja para mandar una canción a los amigos: como foto, como video corto o como edit. [tienda] se abre encima y avisa al cerrarse. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CompartirCancion(song: Song, letra: Letra?, posicionMs: Long, onCerrar: () -> Unit) {
+fun CompartirCancion(song: Song, letra: Letra?, posicionMs: Long, tienda: (@Composable (() -> Unit) -> Unit)? = null, onCerrar: () -> Unit) {
     val context = LocalContext.current
     val taller = remember { (context.applicationContext as App).clips }
     val estado by taller.estado.collectAsState()
@@ -72,30 +74,42 @@ fun CompartirCancion(song: Song, letra: Letra?, posicionMs: Long, onCerrar: () -
     Hoja({ if (seCierra()) cerrar() }, hoja, liso = FondoFormulario) {
         BackHandler(estado is EstadoClip.Creando || estado is EstadoClip.Listo) { taller.volver() }
         // Con la búsqueda automática apagada puede haber una letra guardada de antes: se usa sin salir a internet.
-        val guardada by produceState(letra, letra, song.id) { value = letra ?: Letras.alPonerCancion(context, song, false) }
-        ContenidoCompartir(song, guardada, posicionMs, ::cerrar)
+        val cambios by Letras.cambios.collectAsState()
+        val guardada by produceState(letra, letra, song.id, cambios) { value = letra ?: Letras.alPonerCancion(context, song, false) }
+        ContenidoCompartir(song, guardada, posicionMs, tienda, ::cerrar)
     }
 }
 
 @Composable
-fun ContenidoCompartir(song: Song, letra: Letra?, posicionMs: Long, onCerrar: () -> Unit) {
+fun ContenidoCompartir(song: Song, letra: Letra?, posicionMs: Long, tienda: (@Composable (() -> Unit) -> Unit)? = null, onCerrar: () -> Unit) {
     val context = LocalContext.current
     val taller = remember { (context.applicationContext as App).clips }
-    val estado by taller.estado.collectAsState()
-    var enVideo by rememberSaveable { mutableStateOf(false) }
-    if (enVideo) MusicaApartada()
+    val delTaller by taller.estado.collectAsState()
+    // Si la canción desaparece del teléfono, su hoja se cierra sin avisar al taller: lo suyo no debe salir al compartir otra.
+    val estado = delTaller.takeIf { it.songId == null || it.songId == song.id } ?: EstadoClip.Eligiendo
+    LaunchedEffect(song.id) { if (taller.estado.value.songId.let { it != null && it != song.id }) taller.soltar() }
+    var pestana by rememberSaveable { mutableStateOf(Pestana.Foto) }
+    var enTienda by rememberSaveable { mutableStateOf(false) }
+    var poniendoLetra by rememberSaveable { mutableStateOf(false) }
+    if (pestana != Pestana.Foto) MusicaApartada()
     // Al volver del video, el editor sigue como se dejó: trozo, duración, forma y sitio de la lista.
     val editor = rememberSaveableStateHolder()
     when (val e = estado) {
-        is EstadoClip.Creando -> CreandoVideo(e.avance, taller.muestra.collectAsState().value, taller::cancelar)
+        is EstadoClip.Creando -> CreandoVideo(e.avance, if (e.edit) "Creando tu edit" else "Creando tu video", e.conVideo, taller.muestra.collectAsState().value, taller::cancelar)
         is EstadoClip.Listo -> VideoListo(e) { taller.volver() }
-        else -> {
+        // El editor y la letra harían sonar la canción a la vez: mientras se pone la letra o se mira la tienda, el editor espera guardado.
+        else -> if (poniendoLetra) { Box(Modifier.fillMaxWidth().height(320.dp)); PonerLetra(song, devuelveLaMusica = pestana == Pestana.Foto) { poniendoLetra = false } }
+        else if (enTienda && tienda != null) { Box(Modifier.fillMaxWidth().height(320.dp)); tienda { enTienda = false } } else {
+            val fallo = (e as? EstadoClip.Fallo)?.texto
             val pestanas: @Composable () -> Unit = {
                 Text("Compartir canción", style = MaterialTheme.typography.titleLarge)
-                PestanasDeCompartir(enVideo) { enVideo = it; if (estado is EstadoClip.Fallo) taller.volver() }
+                PestanasDeCompartir(pestana) { pestana = it; if (estado is EstadoClip.Fallo) taller.volver() }
             }
-            if (enVideo) editor.SaveableStateProvider(song.id) { ElegirVideo(song, letra, posicionMs, (e as? EstadoClip.Fallo)?.texto, pestanas) }
-            else FotoDeCancion(song, letra, posicionMs, onCerrar, pestanas)
+            when (pestana) {
+                Pestana.Foto -> FotoDeCancion(song, letra, posicionMs, onCerrar, pestanas)
+                Pestana.Video -> editor.SaveableStateProvider(song.id) { ConSuDuracion(song, pestanas) { EditorDeVideo(it, letra, posicionMs, fallo, { poniendoLetra = true }, pestanas) } }
+                Pestana.Edit -> editor.SaveableStateProvider("edit-${song.id}") { ConSuDuracion(song, pestanas) { ElegirEdit(it, letra, posicionMs, fallo, { poniendoLetra = true }, tienda?.let { { enTienda = true } }, pestanas) } }
+            }
         }
     }
 }
@@ -109,18 +123,19 @@ private fun MusicaApartada() {
 }
 
 @Composable
-private fun PestanasDeCompartir(enVideo: Boolean, alCambiar: (Boolean) -> Unit) {
+private fun PestanasDeCompartir(elegida: Pestana, alCambiar: (Pestana) -> Unit) {
     Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(FormaCaja).background(CardHigh).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        @Composable fun una(texto: String, icono: ImageVector, video: Boolean) = Row(
-            Modifier.weight(1f).clip(FormaBoton).background(if (enVideo == video) ArvikoBlue else CardHigh).selectable(enVideo == video, role = Role.Tab) { alCambiar(video) }.heightIn(min = 44.dp).padding(horizontal = 8.dp),
+        @Composable fun una(p: Pestana, icono: ImageVector) = Row(
+            Modifier.weight(1f).clip(FormaBoton).background(if (elegida == p) ArvikoBlue else CardHigh).selectable(elegida == p, role = Role.Tab) { alCambiar(p) }.heightIn(min = 44.dp).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            val color = if (enVideo == video) SobreBoton else TextSoft
+            val color = if (elegida == p) SobreBoton else TextSoft
             Icon(icono, null, tint = color, modifier = Modifier.size(18.dp))
-            TextoAjustado(texto, MaterialTheme.typography.labelLarge, Modifier.padding(start = 8.dp), color)
+            TextoAjustado(p.nombre, MaterialTheme.typography.labelLarge, Modifier.padding(start = 8.dp), color)
         }
-        una("Foto", Ico.Gallery, false)
-        una("Video", Ico.Video, true)
+        una(Pestana.Foto, Ico.Gallery)
+        una(Pestana.Video, Ico.Video)
+        una(Pestana.Edit, Ico.Tijeras)
     }
 }
 
@@ -152,7 +167,9 @@ private fun FotoDeCancion(song: Song, letra: Letra?, posicionMs: Long, onCerrar:
     }
     val aspecto by org.arviko.music.data.Monedas.aspecto.collectAsState()
     val portada by produceState<Bitmap?>(null, song.id, song.coverPath) { value = withContext(Dispatchers.IO) { leerPortada(context, song, 900) } }
-    val imagen by produceState<Bitmap?>(null, portada, elegidas, aspecto) { value = withContext(Dispatchers.Default) { laminaDeCancion(context, song, portada, elegidas.sorted().map { lineas[it] }, TemaClip.deLaApp()) } }
+    val baile = rememberBaile(song)
+    val accesorios by org.arviko.music.data.Monedas.accesorios.collectAsState()
+    val imagen by produceState<Bitmap?>(null, portada, elegidas, aspecto, baile, accesorios) { value = withContext(Dispatchers.Default) { laminaDeCancion(context, song, portada, elegidas.sorted().map { lineas[it] }, TemaClip.deLaApp(), baile, accesorios) } }
     var enGaleria by remember(imagen) { mutableStateOf(EnGaleria.No) }
     val altoImagen = (LocalConfiguration.current.screenHeightDp * if (lineas.isEmpty()) 0.48f else 0.36f).dp.coerceIn(150.dp, 460.dp)
 

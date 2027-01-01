@@ -20,6 +20,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
@@ -70,7 +71,7 @@ class PantallaPrincipal : ComponentActivity() {
         setContent {
             val paleta = paletaElegida()
             SideEffect { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(paleta.fondo.toArgb())) }
-            ArvikoTheme(paleta) { Root(vm, tvm, cvm) }
+            ArvikoTheme(paleta) { Box(Modifier.recuerdaElDedo()) { Root(vm, tvm, cvm); TelonDeAspecto() } }
         }
     }
 
@@ -92,6 +93,7 @@ class PantallaPrincipal : ComponentActivity() {
         if (lista == null) return android.widget.Toast.makeText(this, "Ese enlace no trae una lista de ARVIKO Music.", android.widget.Toast.LENGTH_LONG).show()
         vm.reproductorAbierto = false
         vm.modoCarro = false
+        vm.resumenAbierto = null
         vm.pila.removeAll { it is Dest.ListaRecibida }
         vm.pila += Dest.ListaRecibida(lista)
     }
@@ -124,6 +126,7 @@ private fun Root(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewM
         if (granted) { vm.refresh(); vm.player.conectar() }
         onStopOrDispose { }
     }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.mirarLoBorrado(); onPauseOrDispose { } }
     val deFondo by org.arviko.music.data.Settings.acentoDelFondo.collectAsState()
     val ambito = rememberCoroutineScope()
     LifecycleStartEffect(deFondo) {
@@ -131,7 +134,7 @@ private fun Root(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewM
         onStopOrDispose { mirar?.cancel() }
     }
     // El modo carro es negro con cualquier aspecto.
-    BarrasDelSistema((context as? android.app.Activity)?.window, claro = LocalPaleta.current.claro && !vm.modoCarro)
+    BarrasDelSistema((context as? android.app.Activity)?.window, claro = LocalPaleta.current.claro && !vm.modoCarro && vm.resumenAbierto == null)
     var bienvenida by rememberSaveable { mutableStateOf(!granted) }
     val yaPermitido = remember { granted }
     // Con el permiso dado de antes ya lee la música el arranque; leerla dos veces hacía más lento abrir la app.
@@ -164,13 +167,25 @@ private fun PermissionScreen(onAsk: () -> Unit) {
 }
 
 @Composable
+internal fun AlVolverALaApp(listo: Boolean, hacer: suspend () -> Unit) {
+    val ambito = rememberCoroutineScope()
+    androidx.lifecycle.compose.LifecycleResumeEffect(listo) {
+        if (listo) ambito.launch { runCatching { hacer() } }
+        onPauseOrDispose { }
+    }
+}
+
+private fun claveDe(d: Dest) = "${d::class.java.name}:${d.hashCode()}"
+
+@Composable
 internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: CompartirViewModel) {
     var tab by rememberSaveable { mutableStateOf(Tab.entries[org.arviko.music.data.Settings.defaultTab.value.coerceIn(0, Tab.entries.lastIndex)]) }
     val stack = vm.pila
     val loaded by vm.loaded.collectAsState()
     val state by vm.player.state.collectAsState()
     val appContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(loaded) { if (loaded) { tvm.alAbrirApp(); runCatching { buscarAlAbrir(appContext) } } }
+    LaunchedEffect(loaded) { if (loaded) tvm.alAbrirApp() }
+    AlVolverALaApp(loaded) { buscarAlAbrir(appContext) }
 
     BackHandler(stack.isNotEmpty()) { stack.removeLastOrNull() }
 
@@ -183,7 +198,7 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
     fun push(d: Dest) { stack += d; scope.launch { drawer.close() } }
 
     ModalNavigationDrawer(
-        drawerState = drawer, gesturesEnabled = stack.isEmpty() && !vm.reproductorAbierto && !vm.modoCarro,
+        drawerState = drawer, gesturesEnabled = stack.isEmpty() && !vm.reproductorAbierto && !vm.modoCarro && vm.resumenAbierto == null,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = Card, drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp), modifier = Modifier.widthIn(max = 300.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -222,10 +237,24 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
     CompositionLocalProvider(LocalAltoInferior provides if (teclado) 0.dp else with(LocalDensity.current) { altoInferior.toDp() }) {
     val vidrio = cristalActivo()
     val fuente = rememberFuenteCristal()
+    val ajustes = org.arviko.music.data.Settings
+    val ruta by ajustes.fotoFondo.collectAsState()
+    val oscurecer by ajustes.fondoOscurecer.collectAsState()
+    val difuminar by ajustes.fondoDifuminar.collectAsState()
+    var medida by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val paleta = LocalPaleta.current
+    val imagen = rememberFondoConFoto(ruta, remember(paleta) { paleta.sobreFoto() }, oscurecer, difuminar, medida, recordar = true)?.imagen
+    val enPestanas = stack.isEmpty()
+    val conFoto = ruta != null && enPestanas
+    val seVeFoto = androidx.compose.animation.core.animateFloatAsState(if (conFoto && imagen != null) 1f else 0f, tween(if (sinAnimaciones()) 0 else 220), label = "foto de fondo")
+    SideEffect { fuente.foto = imagen?.let { i -> { fotoEntera(i, medida, seVeFoto.value) } } }
     val crece = remember { PortadaQueCrece() }
+    val seVe = remember { mutableStateOf(true) }
+    val vuelo = remember { VueloDePortada() }
     val quieta = sinAnimaciones()
-    CompositionLocalProvider(LocalPortadaQueCrece provides crece) {
-    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalPortadaQueCrece provides crece, LocalVuelo provides vuelo) {
+    Box(Modifier.fillMaxSize().onSizeChanged { medida = it }) {
+        if (imagen != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { fotoEntera(imagen, medida, seVeFoto.value) }
         val top = stack.lastOrNull()
         // La pantalla que sale se vuelve a dibujar con su propio destino: si leyera el estado actual, al terminar la carga intentaría abrir una pestaña llamada «carga» y la app se cerraría.
         val target: Screen = when {
@@ -233,12 +262,13 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
             top != null -> Screen.Detail(top)
             else -> Screen.Main(tab)
         }
-        // Al volver de mirar un aspecto, la tienda sigue en su pestaña y a la misma altura; al salir de ella se olvida.
+        // Al volver de un álbum, un artista o un aspecto, la pantalla de antes sigue a la misma altura y con lo que se buscaba; al salir de ella se olvida.
         val guardadas = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-        val enTienda = Dest.Tienda in stack
-        LaunchedEffect(enTienda) { if (!enTienda) guardadas.removeState("tienda") }
+        val abiertas = stack.map(::claveDe).toSet()
+        val conocidas = remember { mutableSetOf<String>() }
+        LaunchedEffect(abiertas) { (conocidas - abiertas).forEach(guardadas::removeState); conocidas.clear(); conocidas += abiertas }
         Box(Modifier.fillMaxSize().then(if (vidrio) Modifier.comoFuenteDeCristal(fuente) else Modifier)) {
-        AnimatedContent(
+        CompositionLocalProvider(LocalSeVeArviko provides seVe) { AnimatedContent(
             target, Modifier.windowInsetsPadding(aLosLados()).statusBarsPadding().imePadding(), label = "pantalla",
             transitionSpec = {
                 val from = initialState; val to = targetState
@@ -248,7 +278,8 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                 } else (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 }) togetherWith fadeOut(tween(120))
             },
         ) { screen ->
-            when (screen) {
+            val clave = when (screen) { is Screen.Detail -> claveDe(screen.dest); is Screen.Main -> screen.tab.name; Screen.Loading -> "carga" }
+            SobreFoto(ruta != null && screen !is Screen.Detail) { guardadas.SaveableStateProvider(clave) { when (screen) {
                 Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Mascot(MascotMood.Loading, 150.dp)
@@ -259,17 +290,22 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                 is Screen.Detail -> when (val d = screen.dest) {
                     Dest.Actualizaciones -> ActualizacionesScreen(volver)
                     Dest.Apariencia -> AparienciaScreen(vm, volver) { open(Dest.Tienda) }
-                    Dest.Tienda -> guardadas.SaveableStateProvider("tienda") { TiendaScreen(vm, open, volver) }
+                    Dest.Tienda -> TiendaScreen(vm, open, volver)
+                    Dest.Regalos -> RegalosScreen(volver)
                     is Dest.VerPremio -> PremioScreen(vm, d.premio, volver)
                     Dest.Compartir -> CompartirScreen(cvm, vm, onDescargas = { go(Tab.Descargas) }, onBack = volver)
                     Dest.Queue -> QueueScreen(vm, volver)
                     Dest.Repetidas -> RepetidasScreen(vm, volver)
-                    is Dest.Resumen -> ResumenScreen(vm, d.periodo, { open(Dest.Logros) }, volver)
+                    Dest.Ocultos -> OcultosScreen(vm, volver)
+                    is Dest.Resumen -> ResumenScreen(vm, d.periodo, { open(Dest.Logros) }, { open(Dest.ResumenesAnteriores) }, volver)
+                    Dest.ResumenesAnteriores -> ResumenesAnterioresScreen(vm, volver)
                     Dest.Logros -> LogrosScreen(vm, volver)
                     Dest.Licencias -> LicenciasScreen(volver)
                     Dest.Videos -> org.arviko.music.video.VideosScreen(volver)
                     is Dest.ListaRecibida -> ListaRecibidaScreen(vm, d.lista, open, volver)
                     Dest.Settings -> SettingsScreen(vm, open, onSleep = { sleeping = true }, onBack = volver)
+                    Dest.Artistas -> ArtistasScreen({ open(Dest.VerArtista(it)) }, volver)
+                    is Dest.VerArtista -> ArtistaScreen(tvm, d.artista, { open(Dest.Telegram) }, volver)
                     Dest.Telegram -> TelegramScreen(tvm, { open(Dest.TelegramChat(it.id, it.titulo)) }, volver)
                     is Dest.TelegramChat -> ChatAudiosScreen(tvm, d.chatId, d.titulo, volver)
                     Dest.Sound -> SoundScreen(volver)
@@ -287,8 +323,8 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                     Tab.Listas -> ListsScreen(vm, open)
                     Tab.Descargas -> DescargasTab(tvm, open)
                 }
-            }
-        }
+            } } }
+        } }
         }
 
         val baja = ventanaBaja()
@@ -319,11 +355,11 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                 BarraPestanas(Tab.entries.map { it.label to it.icon }, if (stack.isEmpty()) tab.ordinal else -1, { stack.clear(); tab = Tab.entries[it] }, sinNombres = baja)
             }
         }
-        if (stack.lastOrNull() != Dest.Import && !teclado) CompositionLocalProvider(LocalFuenteCristal provides if (vidrio) fuente else null) {
+        if (stack.lastOrNull() != Dest.Import && !teclado) SobreFoto(conFoto) { CompositionLocalProvider(LocalFuenteCristal provides if (vidrio) fuente else null) {
             Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { altoInferior = it.height }.windowInsetsPadding(aLosLados())) {
                 // En liso, la lista se apaga antes de llegar a la barra y debajo todo es negro macizo; en cristal las barras flotan y se ve pasar.
-                if (!vidrio) Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(listOf(Black.copy(alpha = 0f), Black))))
-                Column(if (vidrio) Modifier else Modifier.background(Black).pointerInput(Unit) { detectTapGestures { } }) {
+                if (!vidrio) Box(Modifier.fillMaxWidth().height(14.dp).detrasDeBarra(Black, imagen, medida, seVeFoto, seApaga = true))
+                Column(if (vidrio) Modifier else Modifier.detrasDeBarra(Black, imagen, medida, seVeFoto).pointerInput(Unit) { detectTapGestures { } }) {
                     val panel = RoundedCornerShape(18.dp)
                     AvisoDeshacer(vm)
                     AvisoDePrueba()
@@ -335,12 +371,14 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                         if (conPestanas) pestanas(Modifier.fillMaxWidth().then(if (vidrio) Modifier.padding(horizontal = 8.dp).cristalO(Black, panel) else Modifier))
                     }
                     if (vidrio) Spacer(Modifier.height(6.dp))
-                    Box(Modifier.fillMaxWidth().background(Black).navigationBarsPadding())
+                    Box(Modifier.fillMaxWidth().then(if (vidrio) Modifier.detrasDeBarra(Black, imagen, medida, seVeFoto) else Modifier).navigationBarsPadding())
                 }
             }
-        }
+        } }
 
-        RevisionDeInicio(tvm, atiendeAtras = !vm.reproductorAbierto && !vm.modoCarro)
+        PortadaVolando(vuelo)
+
+        RevisionDeInicio(tvm, atiendeAtras = !vm.reproductorAbierto && !vm.modoCarro && vm.resumenAbierto == null)
 
         val viaja = crece.puede && !quieta
         AnimatedVisibility(
@@ -348,12 +386,16 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
             enter = if (viaja) EnterTransition.None else slideInVertically(tween(320)) { it } + fadeIn(),
             exit = if (viaja) ExitTransition.None else slideOutVertically(tween(260)) { it } + fadeOut(),
         ) {
-            val avance = transition.animateFloat({ tween(if (!viaja) 0 else if (targetState == EnterExitState.Visible) 380 else 300, easing = FastOutSlowInEasing) }, label = "portada que crece") { if (it == EnterExitState.Visible || !viaja) 1f else 0f }
+            val avance = transition.animateFloat({ if (viaja && targetState == EnterExitState.Visible) spring(0.74f, 230f, 0.002f) else tween(if (viaja) 300 else 0, easing = FastOutSlowInEasing) }, label = "portada que crece") { if (it == EnterExitState.Visible || !viaja) 1f else 0f }
+            val lleno = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible
+            DisposableEffect(lleno) { seVe.value = !lleno; onDispose { seVe.value = true } }
             DisposableEffect(avance) { crece.avance = avance; onDispose { crece.avance = null } }
             // Sin tragarse los toques, tocar la portada pulsaba la canción de la lista que queda debajo.
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
                 BackHandler { vm.reproductorAbierto = false }
                 NowPlayingScreen(vm, onBack = { vm.reproductorAbierto = false }, onQueue = { vm.reproductorAbierto = false; stack += Dest.Queue }, onSound = { vm.reproductorAbierto = false; stack += Dest.Sound }, bajar = { BajarLaQueSuena(tvm, it, chico = false) })
+                // El de las pantallas queda tapado por el reproductor.
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { AvisoDeshacer(vm) }
             }
         }
 
@@ -362,6 +404,14 @@ internal fun MainContent(vm: MusicViewModel, tvm: TelegramViewModel, cvm: Compar
                 BackHandler { vm.modoCarro = false }
                 ModoCarro(vm, pendiente, { salto -> vm.player.reanudar(history, salto) }) { vm.modoCarro = false }
             }
+        }
+
+        // Al cerrarse el resumen sigue pintado mientras se desvanece: se recuerda cuál era.
+        var ultimoResumen by remember { mutableStateOf(vm.resumenAbierto) }
+        vm.resumenAbierto?.let { ultimoResumen = it }
+        AnimatedVisibility(vm.resumenAbierto != null, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+            DisposableEffect(Unit) { seVe.value = false; onDispose { seVe.value = true } }
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) { ultimoResumen?.let { VisorDeResumen(vm, it) { vm.resumenAbierto = null } } }
         }
 
         // Va después del reproductor grande para que se vea también encima de él.

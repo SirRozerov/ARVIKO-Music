@@ -1,5 +1,8 @@
 package org.arviko.music.ui
 
+import org.arviko.music.data.Accesorio
+import org.arviko.music.data.Baile
+import org.arviko.music.data.Monedas
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -16,7 +19,6 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import org.arviko.music.R
@@ -29,7 +31,6 @@ import org.arviko.music.data.formatDuration
 import java.io.File
 
 private const val ESCALA = 3f
-private const val FIESTA = 5
 
 internal fun pincelInter(context: Context, tam: Float, peso: Int, color: Int, junta: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
     typeface = runCatching { ResourcesCompat.getFont(context, R.font.inter) }.getOrNull()
@@ -56,7 +57,7 @@ private class Lamina(private val context: Context) {
         val sitio = RectF(x, y, x + lado, y + lado)
         lienzo.save()
         lienzo.clipPath(Path().apply { addRoundRect(sitio, radio, radio, Path.Direction.CW) })
-        if (b == null) { lienzo.drawColor(0xFF0C0F16.toInt()); arviko(FIESTA, x + lado * 0.15f, y + lado * 0.15f, lado * 0.7f) }
+        if (b == null) { lienzo.drawColor(0xFF0C0F16.toInt()); arviko(x + lado * 0.15f, y + lado * 0.15f, lado * 0.7f) }
         else {
             val corte = minOf(b.width, b.height)
             lienzo.drawBitmap(b, Rect((b.width - corte) / 2, (b.height - corte) / 2, (b.width + corte) / 2, (b.height + corte) / 2), sitio, Paint(Paint.FILTER_BITMAP_FLAG))
@@ -64,14 +65,15 @@ private class Lamina(private val context: Context) {
         lienzo.restore()
     }
 
-    fun arviko(cuadro: Int, x: Float, y: Float, lado: Float) = pintar(fotograma(MascotMood.Headphones, cuadro).asAndroidBitmap(), x, y, lado)
+    fun arviko(x: Float, y: Float, lado: Float, baile: Baile = Baile.Normal, accesorios: Set<Accesorio> = Monedas.accesorios.value) {
+        lienzo.save(); lienzo.translate(x, y); lienzo.scale(lado / LADO_DE_ARVIKO, lado / LADO_DE_ARVIKO)
+        val pintor = PintorArviko().apply { vestir(null, accesorios.map(PRENDAS::getValue)) }
+        if (baile == Baile.Normal) pintor.pintar(lienzo, MascotMood.Headphones, MascotMood.Headphones.quieto) else pintor.pintar(lienzo, MascotMood.Dancing, baile.quieto, baile)
+        lienzo.restore()
+    }
 
     /** ARVIKO con los pies justo en [suelo]: el dibujo trae aire debajo y sin esto se vería flotando. */
-    fun arvikoDePie(x: Float, suelo: Float, lado: Float) {
-        val b = fotograma(MascotMood.Headphones, FIESTA).asAndroidBitmap()
-        val pies = (b.height - 1 downTo 0).first { y -> (0 until b.width).any { x -> Color.alpha(b.getPixel(x, y)) > 0 } } + 1
-        pintar(b, x, suelo - lado * pies / b.height, lado)
-    }
+    fun arvikoDePie(x: Float, suelo: Float, lado: Float, baile: Baile = Baile.Normal, accesorios: Set<Accesorio> = Monedas.accesorios.value) = arviko(x, suelo - lado * PIES_DE_ARVIKO, lado, baile, accesorios)
 
     /** Cada cuadro del QR ocupa un número entero de puntos: a medias saldría borroso y no se leería. */
     fun qr(qr: org.arviko.music.telegram.Qr, x: Float, y: Float, lado: Float) {
@@ -85,15 +87,13 @@ private class Lamina(private val context: Context) {
         for (f in 0 until qr.tamano) for (c in 0 until qr.tamano) if (qr.oscuro(c, f)) lienzo.drawRect(Rect(ox + c * celda, oy + f * celda, ox + (c + 1) * celda, oy + (f + 1) * celda), negro)
         lienzo.restore()
     }
-
-    private fun pintar(b: Bitmap, x: Float, y: Float, lado: Float) = lienzo.drawBitmap(b, null, RectF(x, y, x + lado, y + lado), Paint().apply { isFilterBitmap = false })
 }
 
 private const val BLANCO = Color.WHITE
 private const val SUAVE = 0xFF98A5C4.toInt()
 
 /** Imagen de una canción para mandar a los amigos: portada grande y, si se eligió, un pedacito de letra. El fondo sale de la portada o, con un aspecto puesto, de sus colores. */
-fun laminaDeCancion(context: Context, song: Song, portada: Bitmap?, letra: List<String>, tema: TemaClip = TemaClip.DePortada): Bitmap {
+fun laminaDeCancion(context: Context, song: Song, portada: Bitmap?, letra: List<String>, tema: TemaClip = TemaClip.DePortada, baile: Baile = Baile.Normal, accesorios: Set<Accesorio> = Monedas.accesorios.value): Bitmap {
     // Una portada en memoria gráfica no se puede pintar en un lienzo normal.
     val foto = portada?.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
     val l = Lamina(context)
@@ -106,7 +106,7 @@ fun laminaDeCancion(context: Context, song: Song, portada: Bitmap?, letra: List<
     }
     l.lienzo.drawRoundRect(RectF(42f, 118f, 318f, 398f), 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x73000000; maskFilter = BlurMaskFilter(26f, BlurMaskFilter.Blur.NORMAL) })
     l.portada(foto, 36f, 95f, 288f, 18f)
-    l.arvikoDePie(46f, 97f, 88f)
+    l.arvikoDePie(46f, 97f, 88f, baile, accesorios)
     val conLetra = letra.isNotEmpty()
     var y = l.texto(song.title, 36f, 406f, 288f, l.pincel(if (song.title.length > 26) 23f else 28f, 750, tema.texto, -0.025f), lineas = 2, espacio = 1.02f)
     y = l.texto(song.artist, 36f, y + 6f, 288f, l.pincel(16f, 450, tema.suave))

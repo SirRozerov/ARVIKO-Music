@@ -8,7 +8,6 @@ import org.arviko.music.data.Settings
 import org.arviko.music.data.Volumen
 import org.arviko.music.ui.ArvikoTheme
 import org.arviko.music.ui.MascotMood
-import org.arviko.music.ui.pixeles
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,18 +160,6 @@ class DisenoVideosTest {
         assertEquals("quieta desde el principio", MascotMood.Popcorn, escenaDeLaLista(conClaqueta = true, sinAnimaciones = true))
     }
 
-    @Test fun lasEscenasNuevasSonLasDelDibujo() {
-        val lineas = javaClass.classLoader!!.getResource("arviko-video-fotogramas.txt")!!.readText().trim().lines()
-        assertEquals(MascotMood.Popcorn.fotogramas + MascotMood.Clapper.fotogramas, lineas.size)
-        lineas.forEach { l ->
-            val partes = l.split(' ')
-            val esperado = partes.drop(2).associate { p -> p.split(',').let { (x, y, c) -> (x.toInt() to y.toInt()) to c } }
-            val dibujado = pixeles(MascotMood.valueOf(partes[0]), partes[1].toInt()).entries
-                .associate { (k, c) -> ((k shr 32).toInt() to (k and 0xffffffff).toInt()) to "%06X".format(c.toArgb() and 0xffffff) }
-            assertEquals("${partes[0]} ${partes[1]}", esperado, dibujado)
-        }
-    }
-
     @Test fun conElDedoNoSeCruzaDeCienDeUnaVez() {
         assertEquals(100, nivelAlDeslizar(1f, 60))
         assertEquals(300, nivelAlDeslizar(1f, 100))
@@ -227,6 +214,17 @@ class ListaNuevaTest {
 
     private fun poner(lista: List<Video> = videos, a: AccionesLista = AccionesLista()) =
         regla.setContent { ArvikoTheme { ListaDeVideos(vista, AccesoVideos.Todo, lista, emptyMap(), a) } }
+
+    @Test fun lasEscenasDelVideoEnsenanLoSuyo() {
+        fun cuantos(m: MascotMood, q: Float, color: Int): Int = org.arviko.music.ui.retrato(320, m, q).let { b ->
+            IntArray(320 * 320).also { b.getPixels(it, 0, 320, 0, 0, 320, 320) }.count { it == color }
+        }
+        for (i in 0 until 12) {
+            val rojos = cuantos(MascotMood.Popcorn, i / 12f, 0xFFFF5A5F.toInt()); val azules = cuantos(MascotMood.Clapper, i / 12f, 0xFF7DB2FF.toInt())
+            assertTrue("el cubo de palomitas en $i: $rojos", rojos > 1_000)
+            assertTrue("la claqueta en $i: $azules", azules > 300)
+        }
+    }
 
     @Test fun borrarSeVeCompletoConLetraGrande() {
         RuntimeEnvironment.setFontScale(1.6f)

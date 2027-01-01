@@ -85,6 +85,21 @@ class RepoAudios(private val puerto: Puerto) {
         return PaginaAudios(resultado, if (fin) null else cursor)
     }
 
+    /** Busca [texto] en todo el chat, no solo en lo cargado: la búsqueda la hace Telegram, también sin base de mensajes. */
+    suspend fun buscar(chatId: Long, texto: String, desde: Long = 0L, minimo: Int = 30, maxPaginas: Int = 3): PaginaAudios {
+        if (puerto.enviarRespetandoEspera(TdApi.GetChat(chatId)).hasProtectedContent) return PaginaAudios(emptyList(), null)
+        val audios = ArrayList<AudioTg>()
+        var cursor = desde
+        var paginas = 0
+        do {
+            val hallado = puerto.enviarRespetandoEspera(TdApi.SearchChatMessages(chatId, null, texto, null, cursor, 0, TAM_PAGINA, TdApi.SearchMessagesFilterAudio()))
+            hallado.messages.orEmpty().mapNotNullTo(audios) { audioDe(it) }
+            cursor = hallado.nextFromMessageId
+            paginas++
+        } while (cursor != 0L && audios.size < minimo && paginas < maxPaginas)
+        return PaginaAudios(conPortadas(audios), cursor.takeIf { it != 0L })
+    }
+
     /** Solo miniaturas de portada (pocos KB): nunca el archivo de audio. */
     suspend fun conPortadas(audios: List<AudioTg>): List<AudioTg> {
         val limite = Semaphore(4)

@@ -91,7 +91,7 @@ fun ListaRecibidaScreen(vm: MusicViewModel, lista: ListaCompartida, onAbrir: (De
                     )
                     if (tengo.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton("Guardar lista", Ico.Plus) { ambito.launch { val id = vm.crearLista(lista.nombre, tengo); onBack(); onAbrir(Dest.Playlist(id)) } }
-                        SecondaryButton("Reproducir", Ico.Play) { vm.player.play(tengo, 0) }
+                        SecondaryButton("Reproducir", Ico.Play) { vm.player.enOrden(tengo) }
                     }
                 }
             }

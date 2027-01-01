@@ -40,14 +40,14 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
     val context = LocalContext.current
     val hideShort by Settings.hideShort.collectAsState()
     val minSeconds by Settings.minSeconds.collectAsState()
-    val excluded by Settings.excluded.collectAsState()
+    val oculto by org.arviko.music.data.Ocultos.estado.collectAsState()
     val allSongs by vm.songs.collectAsState()
     var cleared by remember { mutableStateOf<String?>(null) }
     val lyricsAuto by Settings.lyricsAuto.collectAsState()
     val lyricsWifi by Settings.lyricsWifi.collectAsState()
     var showFolders by remember { mutableStateOf(false) }
     val folders by produceState<List<Pair<String, Int>>>(emptyList(), showFolders) { if (showFolders) value = withContext(Dispatchers.IO) { Scanner.folders(context) } }
-    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName} (${it.longVersionCode})" } }.getOrDefault("") }
+    val version = remember { versionInstalada(context) }
 
     var abierta by rememberSaveable { mutableStateOf<String?>(null) }
     fun alternar(t: String) { abierta = if (abierta == t) null else t }
@@ -61,20 +61,21 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
                     if (hideShort) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(15, 30, 60).forEach { s -> Pill("$s s", minSeconds == s) { Settings.setMinSeconds(s); vm.refresh() } }
                     }
-                    val sub = if (Build_API_29) (if (excluded.isEmpty()) "Se escanean todas" else "${excluded.size} carpetas ocultas") else "Solo disponible en Android 10 o más"
+                    val sub = if (Build_API_29) (if (oculto.carpetas.todas.isEmpty()) "Se escanean todas" else plural(oculto.carpetas.todas.size, "carpeta oculta", "carpetas ocultas")) else "Solo disponible en Android 10 o más"
                     SettingsRow(Ico.Folder, "Carpetas a escanear", sub) { if (Build_API_29) showFolders = !showFolders }
                     if (showFolders) {
                         if (folders.isEmpty()) Text("Buscando carpetas…", color = TextSoft, modifier = Modifier.padding(start = 16.dp))
-                        folders.forEach { (path, count) ->
-                            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (folders.isNotEmpty()) org.arviko.music.data.carpetasParaElegir(folders, oculto.carpetas).forEach { (path, count, tapada, madre) ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                    Text(plural(count, "pista", "pistas"), color = TextSoft, style = MaterialTheme.typography.bodySmall)
+                                    Text(plural(count, "pista", "pistas") + if (madre != null) " · Oculta porque está dentro de «$madre»" else if (path in oculto.carpetas.enteras) " · Oculta con sus subcarpetas" else if (tapada) " · Oculta, pero sus subcarpetas no" else "", color = TextSoft, style = MaterialTheme.typography.bodySmall)
                                 }
-                                Interruptor(path !in excluded, "Incluir $path") { Settings.toggleFolder(path); vm.refresh() }
+                                if (madre == null) Interruptor(!tapada, "Incluir $path") { if (it) vm.mostrarCarpeta(path) else vm.ocultarCarpeta(path) }
                             }
                         }
                     }
+                    SettingsRow(Ico.OjoTachado, "Ocultos", resumenDeOcultos(oculto)) { onOpen(Dest.Ocultos) }
                     SettingsRow(Ico.Note, "Reindexar biblioteca", "Busca de nuevo las canciones del teléfono") { vm.refresh() }
                     SettingsRow(Ico.Queue, "Buscar canciones repetidas", "Encuentra copias de la misma canción y borra las que sobren") { onOpen(Dest.Repetidas) }
                     SettingsRow(Ico.Queue, "Importar listas de reproducción", "Busca archivos .m3u y listas del sistema en tu teléfono") { onOpen(Dest.Import) }
@@ -86,6 +87,8 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
             item {
                 SeccionPlegable("Sonido", Ico.Equalizer, abierta == "Sonido", { alternar("Sonido") }) {
                     SettingsRow(Ico.Equalizer, "Ecualizador, volumen parejo y mezcla", "Modos de sonido, igualar canciones y transiciones suaves") { onOpen(Dest.Sound) }
+                    val saltaSilencios by Settings.skipSilence.collectAsState()
+                    SettingsSwitch(Ico.Next, "Saltar silencios", "Quita los silencios largos, también dentro de la canción", saltaSilencios) { Settings.setSkipSilence(it) }
                     SettingsRow(Ico.Timer, "Temporizador de sueño", "Detener después de unos minutos o pistas") { onSleep() }
                     val auto by Settings.autoAuriculares.collectAsState()
                     SettingsSwitch(Ico.Headphones, "Sonar al conectar audífonos", "Si tienes música en pausa, sigue sola al conectar audífonos de cable o Bluetooth", auto) { Settings.setAutoAuriculares(it) }
@@ -121,7 +124,7 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
             item {
                 SeccionPlegable("Información", Ico.Note, abierta == "Información", { alternar("Información") }) {
                     val ms = allSongs.sumOf { it.durationMs }
-                    SettingsRow(Ico.Note, "Tu biblioteca", "${plural(allSongs.size, "pista", "pistas")} · ${org.arviko.music.data.artistasDe(allSongs).size} artistas · ${org.arviko.music.data.albumesDe(allSongs).size} álbumes · ${formatTotal(ms)}") {}
+                    SettingsRow(Ico.Note, "Tu biblioteca", "${plural(allSongs.size, "pista", "pistas")} · ${org.arviko.music.data.Catalogo.de(allSongs).artistas.size} artistas · ${org.arviko.music.data.Catalogo.de(allSongs).albumes.size} álbumes · ${formatTotal(ms)}") {}
                     SettingsRow(Ico.Palette, "Créditos y licencias", "Iconos, letra y programas libres que usa ARVIKO Music") { onOpen(Dest.Licencias) }
                 }
             }
@@ -130,7 +133,7 @@ fun SettingsScreen(vm: MusicViewModel, onOpen: (Dest) -> Unit, onSleep: () -> Un
                     val auto by Settings.updAuto.collectAsState()
                     val soloWifi by Settings.updWifi.collectAsState()
                     SettingsRow(Ico.Info, "ARVIKO Music", "Versión $version · todo se queda en tu teléfono") {}
-                    SettingsSwitch(Ico.Clock, "Buscar al abrir la app", "Mira la web de ARVIKO; no envía datos tuyos", auto) { Settings.setUpdAuto(it) }
+                    SettingsSwitch(Ico.Clock, "Buscar al abrir la app", "Y al volver a ella. Mira la web de ARVIKO; no envía datos tuyos", auto) { Settings.setUpdAuto(it) }
                     if (auto) SettingsSwitch(Ico.Info, "Solo con Wi-Fi", "Para no gastar datos del móvil", soloWifi) { Settings.setUpdWifi(it) }
                 }
             }

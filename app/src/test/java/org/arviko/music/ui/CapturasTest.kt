@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -179,6 +180,8 @@ class CapturasTest {
 
     /** La app entera con datos, en el tamaño del teléfono de los bocetos, para ponerla al lado de ellos. */
     @Test @Config(qualifiers = "es-w405dp-h896dp-xhdpi") fun aplicacion() {
+        // Si el primero en tocar los búferes de Android es un hilo que se cancela, Robolectric cierra la máquina entera.
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.ByteBuffer.allocateDirect(4))
         val shadow = org.robolectric.Shadows.shadowOf(app)
         shadow.grantPermissions(android.Manifest.permission.READ_MEDIA_AUDIO, android.Manifest.permission.ACCESS_NETWORK_STATE)
         shadow.declareComponentUnbindable(android.content.ComponentName(app, org.arviko.music.player.PlaybackService::class.java))
@@ -196,6 +199,12 @@ class CapturasTest {
             for (i in 0 until 30) app.library.dao.addPlay(org.arviko.music.data.Play(songId = (i % 7) + 1L, playedAt = java.time.LocalDate.now().minusDays(1L + i % 3).atTime(20, i).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), listenedMs = 170_000))
             org.arviko.music.data.Letras.guardar(app, 1, "[00:00.00]Huele a café la mañana\n[00:40.00]la lluvia toca el portal\n[01:20.00]y en el vapor de la taza\n[01:26.00]dibujo un barco de sal\n[01:32.00]Que llueva, que llueva más\n[01:38.00]que no hay prisa por salir\n[01:44.00]si la ciudad se va flotando\n[01:50.00]yo me quedo por aquí")
         }
+        // Un año largo de escuchas, para que «Tus resúmenes» salga lleno en Inicio.
+        kotlinx.coroutines.runBlocking {
+            val hoy = java.time.LocalDate.now(); val zona = java.time.ZoneId.systemDefault()
+            for (d in 8..430L step 2) for (k in 0..4) { val s = canciones[((d + k) % 9).toInt()]; app.library.dao.addPlay(org.arviko.music.data.Play(songId = s.id, playedAt = hoy.minusDays(d).atTime(9 + k * 3, 0).atZone(zona).toInstant().toEpochMilli(), listenedMs = 180_000, titulo = s.title, artista = s.artist)) }
+        }
+        flujo<Set<Long>?>(app.library, "_enTelefono").value = canciones.mapTo(HashSet()) { it.id }
         fun <T> vacio(c: Class<T>): T { val u = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null) as sun.misc.Unsafe; @Suppress("UNCHECKED_CAST") return u.allocateInstance(c) as T }
         fun poner(o: Any, campo: String, valor: Any?) { val f = generateSequence<Class<*>>(o.javaClass) { it.superclass }.firstNotNullOf { runCatching { it.getDeclaredField(campo) }.getOrNull() }; f.isAccessible = true; f.set(o, valor) }
         val tg = vacio(org.arviko.music.telegram.TelegramMusic::class.java); poner(tg, "library", app.library)
@@ -242,9 +251,25 @@ class CapturasTest {
             flujo<org.arviko.music.clip.EstadoClip>(taller, "_estado").value = org.arviko.music.clip.EstadoClip.Listo(1, "Café con lluvia", File(app.cacheDir, "x.mp4"), 30_000, org.arviko.music.clip.FormaClip.Vertical); foto("clip-listo")
             return
         }
-        // ASPECTOS=1 saca los 12 aspectos y el de siempre en las pantallas donde más cambian, y nada más.
+        // ARTISTAS=1 saca la fila, la lista y la página del artista en sus tres casos, y los apartados nuevos de la tienda.
+        if (System.getenv("ARTISTAS") != null) {
+            val uno = org.arviko.music.acerca.ArtistasRecomendados.interpretar(app.assets.open("artistas.json").bufferedReader().readText())!!.single()
+            val conMuestras = uno; val sinMuestras = uno.copy(muestras = emptyList())
+            flujo<List<org.arviko.music.acerca.Artista>>(org.arviko.music.acerca.ArtistasRecomendados, "_lista").value = listOf(conMuestras, uno.copy(nombre = "Otro artista"), uno.copy(nombre = "Tercero"))
+            fun ver(d: Dest, n: String) { regla.runOnUiThread { vm.pila.clear(); vm.pila += d }; foto(n) }
+            app.getSharedPreferences("telegram_sesion", 0).edit().putBoolean("conectado", false).commit()
+            regla.runOnUiThread { vm.pila.clear() }; tocar("Inicio"); foto("artistas-inicio")
+            ver(Dest.Artistas, "artistas-lista"); ver(Dest.VerArtista(conMuestras), "artista-muestras"); ver(Dest.VerArtista(sinMuestras), "artista-youtube")
+            flujo<org.arviko.music.data.Cuenta>(org.arviko.music.data.Monedas, "_cuenta").value = org.arviko.music.data.Cuenta(1240 * 60_000L)
+            ver(Dest.Tienda, "tienda-iconos")
+            for (p in listOf("Temporada", "Letras", "Ondas", "Accesorios")) { tocar(p); foto("tienda-$p") }
+            ver(Dest.VerPremio(org.arviko.music.data.Aspecto.Medianoche), "premio-en-fecha"); ver(Dest.VerPremio(org.arviko.music.data.Aspecto.Carnaval), "premio-fuera")
+            return
+        }
+        // ASPECTOS=1 (o los nombres, con comas) saca los aspectos y el de siempre en las pantallas donde más cambian, y nada más.
         if (System.getenv("ASPECTOS") != null) {
-            for (a in listOf<org.arviko.music.data.Aspecto?>(null) + org.arviko.music.data.Aspecto.entries) {
+            val pedidos = System.getenv("ASPECTOS").split(",")
+            for (a in (listOf<org.arviko.music.data.Aspecto?>(null) + org.arviko.music.data.Aspecto.entries).filter { pedidos == listOf("1") || "$it" in pedidos }) {
                 flujo<org.arviko.music.data.Aspecto?>(org.arviko.music.data.Monedas, "_aspecto").value = a
                 for (t in listOf("Inicio", "Pistas")) { tocar(t); foto("aspecto-$a-$t") }
                 regla.runOnUiThread { vm.reproductorAbierto = true }; foto("aspecto-$a-reproductor"); estado.value = estado.value.copy(isPlaying = false); foto("aspecto-$a-duerme"); estado.value = estado.value.copy(isPlaying = true); regla.runOnUiThread { vm.reproductorAbierto = false }; esperar()
@@ -254,6 +279,9 @@ class CapturasTest {
             return
         }
         for (t in listOf("Inicio", "Pistas", "Artistas", "Listas", "Descargas")) { tocar(t); foto(t) }
+        tocar("Inicio"); vm.resumenes.value?.recientes?.firstOrNull()?.let { r ->
+            regla.runOnUiThread { vm.resumenAbierto = r.lapso }; foto("resumen"); regla.runOnUiThread { vm.resumenAbierto = null }; esperar()
+        }
         tocar("Pistas"); tocar("Más opciones"); foto("menu-cancion"); tocar("Editar canción"); foto("editar"); tocar("Cancelar"); esperar()
         vm.pila.clear(); regla.runOnUiThread { vm.reproductorAbierto = true }
         for (i in 1..6) { regla.mainClock.advanceTimeBy(64); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); foto("abre-$i", quieta = false) }
@@ -305,7 +333,7 @@ class CapturasTest {
         guardar("mascota-grande") {
             Column(Modifier.background(Black)) {
                 moods.forEach { m ->
-                    Row { listOf(0, 1, 3, 5).forEach { f -> Image(androidx.compose.ui.graphics.painter.BitmapPainter(fotograma(m, f % m.fotogramas), filterQuality = FilterQuality.None), null, Modifier.size(90.dp)) } }
+                    Row { listOf(0f, .15f, .4f, .7f).forEach { q -> Image(retrato(270, m, q).asImageBitmap(), null, Modifier.size(90.dp)) } }
                 }
             }
         }
@@ -314,8 +342,8 @@ class CapturasTest {
     /** Fotogramas sueltos para los GIF del README (los junta herramientas/fotos-readme.py). */
     @Test fun fotogramasDeLaMascota() {
         val dir = File("build/capturas/mascota").apply { mkdirs() }
-        for (m in listOf(MascotMood.Dancing, MascotMood.Loading, MascotMood.Searching, MascotMood.Sleeping, MascotMood.Celebrate)) for (f in 0 until m.fotogramas)
-            File(dir, "${m.name}-$f-${m.ms}.png").outputStream().use { fotograma(m, f).asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        for (m in listOf(MascotMood.Dancing, MascotMood.Loading, MascotMood.Searching, MascotMood.Sleeping, MascotMood.Celebrate)) for (f in 0 until m.duraMs / 80)
+            File(dir, "${m.name}-$f-80.png").outputStream().use { retrato(320, m, f * 80f / m.duraMs).compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test fun mascota() {
@@ -325,8 +353,8 @@ class CapturasTest {
                 moods.forEach { m ->
                     Row {
                         Text(m.name, fontSize = 8.sp, modifier = Modifier.size(52.dp, 40.dp))
-                        (0 until m.fotogramas).forEach { f ->
-                            Image(fotograma(m, f, f % 2 == 0 && m == MascotMood.Dancing).let { androidx.compose.ui.graphics.painter.BitmapPainter(it, filterQuality = FilterQuality.None) }, null, Modifier.size(38.dp))
+                        (0 until 8).forEach { f ->
+                            Image(retrato(114, m, f / 8f).asImageBitmap(), null, Modifier.size(38.dp))
                         }
                     }
                 }

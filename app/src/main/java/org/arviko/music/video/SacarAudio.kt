@@ -245,7 +245,8 @@ internal fun aDosCanales(muestras: ShortArray, canales: Int, reducir: Int): Shor
         var suma = 0f
         for (r in 0 until reducir) {
             val i = (c * reducir + r) * canales
-            suma += if (!envolvente) muestras[i + lado].toFloat()
+            suma += if (canales == 4) 0.6f * (muestras[i + lado] + 0.7f * muestras[i + 2 + lado])
+            else if (!envolvente) muestras[i + lado].toFloat()
             else 0.6f * (muestras[i + lado] + 0.7f * muestras[i + 2] + (traseros + lado until canales step 2).sumOf { 0.7 * muestras[i + it] }.toFloat())
         }
         resultado[c * salen + lado] = aCorto(suma / reducir)

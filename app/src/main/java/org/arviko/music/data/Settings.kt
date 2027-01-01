@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+private const val FONDO_OSCURECER = 52
+
 object Settings {
     private lateinit var prefs: SharedPreferences
 
@@ -12,8 +14,6 @@ object Settings {
     val hideShort: StateFlow<Boolean> = _hideShort
     private val _minSeconds = MutableStateFlow(30)
     val minSeconds: StateFlow<Int> = _minSeconds
-    private val _excluded = MutableStateFlow<Set<String>>(emptySet())
-    val excluded: StateFlow<Set<String>> = _excluded
     private val _lowCovers = MutableStateFlow(false)
     val lowCovers: StateFlow<Boolean> = _lowCovers
 
@@ -32,6 +32,13 @@ object Settings {
     /** El último color que dio el fondo de pantalla: se guarda para abrir ya con él, sin un salto de azul a otro color. */
     private val _acentoVisto = MutableStateFlow<Int?>(null)
     val acentoVisto: StateFlow<Int?> = _acentoVisto
+    private val _fotoFondo = MutableStateFlow<String?>(null)
+    /** La copia de la foto que la persona puso de fondo; null si no hay. */
+    val fotoFondo: StateFlow<String?> = _fotoFondo
+    private val _fondoOscurecer = MutableStateFlow(FONDO_OSCURECER)
+    val fondoOscurecer: StateFlow<Int> = _fondoOscurecer
+    private val _fondoDifuminar = MutableStateFlow(0)
+    val fondoDifuminar: StateFlow<Int> = _fondoDifuminar
     private val _defaultTab = MutableStateFlow(0)
     val defaultTab: StateFlow<Int> = _defaultTab
     private val _ordenPistas = MutableStateFlow(OrdenPistas.Fecha)
@@ -57,8 +64,10 @@ object Settings {
     val tgAuto: StateFlow<Boolean> = _tgAuto
     private val _tgSoloWifi = MutableStateFlow(true)
     val tgSoloWifi: StateFlow<Boolean> = _tgSoloWifi
-    private val _descargasSoloWifi = MutableStateFlow(true)
+    private val _descargasSoloWifi = MutableStateFlow(false)
     val descargasSoloWifi: StateFlow<Boolean> = _descargasSoloWifi
+    /** Venir apagado de fábrica solo vale para bajar canciones: lo que suena no pasa del Wi-Fi a los datos si la persona no lo apagó. */
+    val aceptoGastarDatos: Boolean get() = !_descargasSoloWifi.value && prefs.contains("descargasSoloWifi")
     private val _seguirLargos = MutableStateFlow(true)
     val seguirLargos: StateFlow<Boolean> = _seguirLargos
 
@@ -66,6 +75,8 @@ object Settings {
     val estiloClip: StateFlow<org.arviko.music.clip.EstiloClip> = _estiloClip
     private val _formaClip = MutableStateFlow(org.arviko.music.clip.FormaClip.Vertical)
     val formaClip: StateFlow<org.arviko.music.clip.FormaClip> = _formaClip
+    private val _saleEdit = MutableStateFlow(org.arviko.music.clip.SaleLetra.Suave)
+    val saleEdit: StateFlow<org.arviko.music.clip.SaleLetra> = _saleEdit
     private val _duraClip = MutableStateFlow(30_000L)
     val duraClip: StateFlow<Long> = _duraClip
 
@@ -81,7 +92,7 @@ object Settings {
 
     private val _updAuto = MutableStateFlow(true)
     val updAuto: StateFlow<Boolean> = _updAuto
-    private val _updWifi = MutableStateFlow(true)
+    private val _updWifi = MutableStateFlow(false)
     val updWifi: StateFlow<Boolean> = _updWifi
 
     fun init(context: Context) {
@@ -89,7 +100,6 @@ object Settings {
         prefs = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
         _hideShort.value = prefs.getBoolean("hideShort", true)
         _minSeconds.value = prefs.getInt("minSeconds", 30)
-        _excluded.value = prefs.getStringSet("excluded", emptySet()).orEmpty().toSet()
         _lowCovers.value = prefs.getBoolean("lowCovers", false)
         _coloresPortada.value = prefs.getBoolean("coloresPortada", true)
         _portadaVibra.value = prefs.getBoolean("portadaVibra", true)
@@ -98,6 +108,9 @@ object Settings {
         _colorPrincipal.value = ColorPrincipal.entries.firstOrNull { it.name == prefs.getString("colorPrincipal", null) } ?: ColorPrincipal.Azul
         _acentoDelFondo.value = prefs.getBoolean("acentoDelFondo", false)
         _acentoVisto.value = if (prefs.contains("acentoVisto")) prefs.getInt("acentoVisto", 0) else null
+        _fotoFondo.value = prefs.getString("fotoFondo", null)?.takeIf { java.io.File(it).isFile }
+        _fondoOscurecer.value = prefs.getInt("fondoOscurecer", FONDO_OSCURECER)
+        _fondoDifuminar.value = prefs.getInt("fondoDifuminar", 0)
         _defaultTab.value = prefs.getInt("defaultTab", 0)
         _ordenPistas.value = OrdenPistas.entries.firstOrNull { it.name == prefs.getString("ordenPistas", null) } ?: OrdenPistas.Fecha
         _eqPreset.value = prefs.getInt("eqPreset", 0)
@@ -112,15 +125,16 @@ object Settings {
         _lyricsAuto.value = prefs.getBoolean("lyricsAuto", true)
         _lyricsWifi.value = prefs.getBoolean("lyricsWifi", true)
         _updAuto.value = prefs.getBoolean("updAuto", true)
-        _updWifi.value = prefs.getBoolean("updWifi", true)
+        _updWifi.value = prefs.getBoolean("updWifi", false)
         _estiloClip.value = org.arviko.music.clip.EstiloClip.entries.firstOrNull { it.name == prefs.getString("estiloClip", null) } ?: org.arviko.music.clip.EstiloClip.Reproductor
         _formaClip.value = org.arviko.music.clip.FormaClip.entries.firstOrNull { it.name == prefs.getString("formaClip", null) } ?: org.arviko.music.clip.FormaClip.Vertical
+        _saleEdit.value = org.arviko.music.clip.SaleLetra.entries.firstOrNull { it.name == prefs.getString("saleEdit", null) } ?: org.arviko.music.clip.SaleLetra.Suave
         _duraClip.value = prefs.getLong("duraClip", 30_000L)
         _oldPhone.value = prefs.getBoolean("oldPhone", false)
         _seguirLargos.value = prefs.getBoolean("seguirLargos", true)
         _autoAuriculares.value = prefs.getBoolean("autoAuriculares", false)
-        _descargasSoloWifi.value = prefs.getBoolean("descargasSoloWifi", true)
-        // Hasta la 0.7.1 se podía poner una foto de fondo; era una copia dentro de la app y ya no se usa.
+        _descargasSoloWifi.value = prefs.getBoolean("descargasSoloWifi", false)
+        // Hasta la 0.7.1 se podía poner una foto de fondo; era una copia dentro de la app. La de ahora va en otra carpeta.
         java.io.File(context.filesDir, "fondo.jpg").delete()
         // La red de casa se quitó en la 0.8.0: su contraseña guardada no debe quedarse en el teléfono.
         context.getSharedPreferences("red_casa", Context.MODE_PRIVATE).let { if (it.all.isNotEmpty()) it.edit().clear().apply() }
@@ -137,6 +151,9 @@ object Settings {
     fun setColorPrincipal(v: ColorPrincipal) { setAcentoDelFondo(false); _colorPrincipal.value = v; prefs.edit().putString("colorPrincipal", v.name).apply() }
     fun setAcentoDelFondo(v: Boolean) { _acentoDelFondo.value = v; prefs.edit().putBoolean("acentoDelFondo", v).apply() }
     fun setAcentoVisto(v: Int) { if (v != _acentoVisto.value) { _acentoVisto.value = v; prefs.edit().putInt("acentoVisto", v).apply() } }
+    internal fun setFotoFondo(v: String?) { _fotoFondo.value = v; prefs.edit().putString("fotoFondo", v).apply() }
+    fun setFondoOscurecer(v: Int) { _fondoOscurecer.value = v.coerceIn(0, 100); prefs.edit().putInt("fondoOscurecer", _fondoOscurecer.value).apply() }
+    fun setFondoDifuminar(v: Int) { _fondoDifuminar.value = v.coerceIn(0, 100); prefs.edit().putInt("fondoDifuminar", _fondoDifuminar.value).apply() }
     fun setDefaultTab(v: Int) { _defaultTab.value = v; prefs.edit().putInt("defaultTab", v).apply() }
     fun setOrdenPistas(v: OrdenPistas) { _ordenPistas.value = v; prefs.edit().putString("ordenPistas", v.name).apply() }
     fun setEqPreset(v: Int) { _eqPreset.value = v; prefs.edit().putInt("eqPreset", v).apply() }
@@ -153,16 +170,11 @@ object Settings {
     fun setDescargasSoloWifi(v: Boolean) { _descargasSoloWifi.value = v; prefs.edit().putBoolean("descargasSoloWifi", v).apply() }
     fun setEstiloClip(v: org.arviko.music.clip.EstiloClip) { _estiloClip.value = v; prefs.edit().putString("estiloClip", v.name).apply() }
     fun setFormaClip(v: org.arviko.music.clip.FormaClip) { _formaClip.value = v; prefs.edit().putString("formaClip", v.name).apply() }
+    fun setSaleEdit(v: org.arviko.music.clip.SaleLetra) { _saleEdit.value = v; prefs.edit().putString("saleEdit", v.name).apply() }
     fun setDuraClip(v: Long) { _duraClip.value = v; prefs.edit().putLong("duraClip", v).apply() }
     fun setOldPhone(v: Boolean) { _oldPhone.value = v; prefs.edit().putBoolean("oldPhone", v).apply() }
     fun setLyricsAuto(v: Boolean) { _lyricsAuto.value = v; prefs.edit().putBoolean("lyricsAuto", v).apply() }
     fun setLyricsWifi(v: Boolean) { _lyricsWifi.value = v; prefs.edit().putBoolean("lyricsWifi", v).apply() }
     fun setUpdAuto(v: Boolean) { _updAuto.value = v; prefs.edit().putBoolean("updAuto", v).apply() }
     fun setUpdWifi(v: Boolean) { _updWifi.value = v; prefs.edit().putBoolean("updWifi", v).apply() }
-
-    fun toggleFolder(path: String) {
-        val next = if (path in _excluded.value) _excluded.value - path else _excluded.value + path
-        _excluded.value = next
-        prefs.edit().putStringSet("excluded", next).apply()
-    }
 }

@@ -151,7 +151,7 @@ internal fun PanelDeAjuste(ajuste: AjusteDeLetra, sonando: Boolean, posicion: ()
 }
 
 @Composable
-private fun Redondo(signo: String, dicho: String, sePuede: Boolean, alTocar: () -> Unit) = Box(
+internal fun Redondo(signo: String, dicho: String, sePuede: Boolean, alTocar: () -> Unit) = Box(
     Modifier.size(52.dp).clip(CircleShape).background(CardHigh).tocarOMantener(sePuede, alTocar).semantics { contentDescription = dicho },
     contentAlignment = Alignment.Center,
 ) { Text(signo, Modifier.clearAndSetSemantics { }, color = if (sePuede) TextoBoton else TextSoft.copy(alpha = 0.5f), fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }

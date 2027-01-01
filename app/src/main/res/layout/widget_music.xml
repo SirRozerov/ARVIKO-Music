@@ -9,10 +9,16 @@
         android:scaleType="centerCrop" android:contentDescription="Portada" android:src="@drawable/ic_launcher_foreground" />
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
         android:layout_marginStart="14dp" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/w_titulo" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:ellipsize="end" android:maxLines="1" android:includeFontPadding="false" android:text="ARVIKO Music" android:textColor="#F2F5FF" android:textSize="14.5sp" android:textStyle="bold" />
         <TextView android:id="@+id/w_artista" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:ellipsize="end" android:maxLines="1" android:includeFontPadding="false" android:text="Toca para elegir música" android:textColor="#C3CEE8" android:textSize="12sp" />
+        </LinearLayout>
+        <ImageView android:id="@+id/w_arviko" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginStart="4dp"
+            android:importantForAccessibility="no" android:scaleType="fitCenter" android:visibility="gone" />
+        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">
             <ImageButton android:id="@+id/w_fav" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:background="@null"
@@ -28,4 +34,6 @@
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
+    <ImageView android:id="@+id/w_marco" android:layout_width="92dp" android:layout_height="92dp" android:layout_gravity="start|center_vertical"
+        android:importantForAccessibility="no" android:scaleType="fitCenter" android:visibility="gone" />
 </FrameLayout>

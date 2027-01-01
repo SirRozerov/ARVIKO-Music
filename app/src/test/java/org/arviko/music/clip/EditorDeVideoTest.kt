@@ -128,7 +128,10 @@ class EditorDeVideoTest {
     @Test fun discoPortadaYAvanceSeMuevenEnCadaCuadro() {
         for ((estilo, letra) in listOf(EstiloClip.Disco to lineas, EstiloClip.Reproductor to emptyList())) {
             val d = DibujoClip(app, escena(letra = letra), estilo, FormaClip.Vertical, TemaClip.DePortada, 360, 640)
-            val repetidos = (0 until 60).count { foto(d, it * 1000f / 30, 640).sameAs(foto(d, (it + 1) * 1000f / 30, 640)) }
+            val repetidos = (0 until 60).count {
+                val a = foto(d, it * 1000f / 30, 640); val b = foto(d, (it + 1) * 1000f / 30, 640)
+                a.sameAs(b).also { a.recycle(); b.recycle() }
+            }
             assertEquals("$estilo", 0, repetidos)
         }
     }

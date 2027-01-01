@@ -41,7 +41,8 @@ fun Modifier.llegadaDePortada(): Modifier = composed {
     var aqui by remember { mutableStateOf<Rect?>(null) }
     onGloballyPositioned { aqui = it.boundsInRoot() }.graphicsLayer {
         val p = c.p(); val de = c.mini; val a = aqui
-        if (p >= 1f) return@graphicsLayer
+        // Al llegar se pasa un poco y vuelve: por eso aquí el avance puede ser mayor que 1.
+        if (p == 1f) return@graphicsLayer
         if (de == null || a == null || size.width <= 0f) { alpha = if (de == null) p else 0f; return@graphicsLayer }
         transformOrigin = TransformOrigin(0f, 0f)
         val k = lerp(de.width / size.width, 1f, p)
@@ -61,8 +62,8 @@ fun Modifier.esquinaDePortada(radio: Dp): Modifier = composed {
     }
 }
 
-/** Lo que acompaña a la portada. El [fondo] se cierra antes de que salga la letra: juntos se leían dos pantallas a la vez. */
-fun Modifier.apareceConPortada(sube: Dp = 0.dp, fondo: Boolean = false): Modifier = composed {
+/** Lo que acompaña a la portada; con más [orden], entra más tarde. El [fondo] se cierra antes de que salga la letra: juntos se leían dos pantallas a la vez. */
+fun Modifier.apareceConPortada(sube: Dp = 0.dp, fondo: Boolean = false, orden: Int = 0): Modifier = composed {
     val c = LocalPortadaQueCrece.current
-    graphicsLayer { val p = c.p(); alpha = (if (fondo) p * 1.7f else (p - 0.4f) / 0.6f).coerceIn(0f, 1f); translationY = (1f - p) * sube.toPx() }
+    graphicsLayer { val p = c.p(); alpha = (if (fondo) p * 1.7f else (p - 0.3f - 0.1f * orden) / 0.3f).coerceIn(0f, 1f); translationY = (1f - p).coerceAtLeast(0f) * sube.toPx() * (1f + 0.5f * orden) }
 }

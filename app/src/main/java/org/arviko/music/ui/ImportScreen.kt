@@ -1,7 +1,8 @@
 package org.arviko.music.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -21,6 +22,7 @@ import org.arviko.music.MusicViewModel
 import org.arviko.music.data.FoundList
 import org.arviko.music.data.MatchResult
 import org.arviko.music.data.PlaylistImporter
+import org.arviko.music.data.alfabetico
 
 @Composable
 fun ImportScreen(vm: MusicViewModel, onBack: () -> Unit) {
@@ -41,6 +43,8 @@ fun ImportScreen(vm: MusicViewModel, onBack: () -> Unit) {
             val (list, result) = found[i]
             val old = existing.filter { it.name.equals(list.name, true) }
             if (old.isNotEmpty() && mode == 2) { lines += "${list.name}: omitida, ya existía"; return@forEach }
+            // Reemplazar una lista con canciones por otra vacía sería perderla.
+            if (old.isNotEmpty() && mode == 0 && result.songs.isEmpty()) { lines += "${list.name}: se quedó la que tenías, no encontré sus canciones"; return@forEach }
             if (old.isNotEmpty() && mode == 0) old.forEach { vm.deletePlaylist(it.id) }
             vm.createPlaylist(list.name, result.songs)
             lists++; total += result.songs.size
@@ -53,14 +57,14 @@ fun ImportScreen(vm: MusicViewModel, onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         found = withContext(Dispatchers.IO) {
-            val all = PlaylistImporter.scan(context).map { it to PlaylistImporter.match(it, songs) }
+            val all = PlaylistImporter.scan(context).map { it to PlaylistImporter.match(it, songs + vm.ocultas.value) }
             // Una lista del sistema y su archivo .m3u son la misma lista: se deja una sola, con preferencia al archivo.
             val unique = LinkedHashMap<String, Pair<FoundList, MatchResult>>()
             all.sortedBy { if (it.first.source.startsWith("Archivo")) 0 else 1 }.forEach { entry ->
-                val key = entry.first.name.trim().lowercase() + "|" + entry.second.songs.map { it.id }.sorted().joinToString(",")
+                val key = entry.first.name.trim().lowercase() + "|" + entry.second.songs.map { it.id }.joinToString(",")
                 unique.putIfAbsent(key, entry)
             }
-            unique.values.sortedBy { it.first.name.lowercase() }
+            unique.values.toList().alfabetico { it.first.name }
         }
         chosen = found.indices.filter { found[it].second.songs.isNotEmpty() }.toSet()
         scanning = false
@@ -88,7 +92,7 @@ fun ImportScreen(vm: MusicViewModel, onBack: () -> Unit) {
                     itemsIndexed(found) { i, (list, result) ->
                         val on = i in chosen
                         Row(
-                            Modifier.fillMaxWidth().clip(FormaCaja).background(Card).clickable { chosen = if (on) chosen - i else chosen + i }.padding(14.dp),
+                            Modifier.fillMaxWidth().clip(FormaCaja).background(Card).toggleable(on, role = Role.Checkbox) { chosen = if (on) chosen - i else chosen + i }.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) ArvikoBlue else CardTop), contentAlignment = Alignment.Center) {

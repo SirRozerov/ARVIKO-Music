@@ -83,7 +83,7 @@ class GestosTest {
         val saltos = mutableListOf<Long>()
         regla.setContent {
             val duracion = total
-            ArvikoTheme { WaveSeekBar(0f, null, false, false, Modifier, {}) { saltos += (it * duracion).toLong() } }
+            ArvikoTheme { WaveSeekBar({ 0f }, null, false, false, Modifier, {}) { saltos += (it * duracion).toLong() } }
         }
         val barra = regla.onNodeWithContentDescription("Avance de la canción")
         barra.performTouchInput { click(center) }

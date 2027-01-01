@@ -21,7 +21,6 @@ fun SoundScreen(onBack: () -> Unit) {
     val normalize by Settings.normalize.collectAsState()
     val fadeSeconds by Settings.fadeSeconds.collectAsState()
     val fadePause by Settings.fadePause.collectAsState()
-    val skipSilence by Settings.skipSilence.collectAsState()
     val gains = Eq.gains(preset, custom)
 
     Column {
@@ -72,7 +71,6 @@ fun SoundScreen(onBack: () -> Unit) {
                 }
             }
             item { SettingsSwitch(Ico.Play, "Fundido al pausar", "Pausar y reanudar sin golpe", fadePause) { Settings.setFadePause(it) } }
-            item { SettingsSwitch(Ico.Next, "Saltar silencios", "Quita los silencios largos, también dentro de la canción", skipSilence) { Settings.setSkipSilence(it) } }
             item {
                 Text(
                     "Las canciones ya se encadenan sin pausa cuando el archivo lo permite (FLAC, OGG, M4A y MP3 bien codificados).",

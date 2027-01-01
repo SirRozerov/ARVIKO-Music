@@ -1,4 +1,5 @@
 import java.io.File
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Properties
 
@@ -16,6 +17,22 @@ plugins {
  */
 val claveOficialActiva = providers.gradleProperty("arviko.claveOficial").orNull == "true"
 val archivoClaveOficial = File(System.getProperty("user.home"), ".config/arviko/telegram.properties")
+
+/*
+ * Solo para probar Telegram en Waydroid (-Parviko.waydroid=true): añade la TDLib de PC, que vive fuera de tdlib/libs.
+ * Esa APK lleva la clave de Telegram en texto: no debe salir de la laptop. Por eso solo existe en depuración
+ * y, al pedirla, la variante de publicar se apaga.
+ */
+val pruebaWaydroid = providers.gradleProperty("arviko.waydroid").orNull == "true"
+val carpetaWaydroid = rootProject.file("prueba-waydroid")
+if (pruebaWaydroid) {
+    if (claveOficialActiva) throw GradleException("arviko.waydroid y arviko.claveOficial no van juntas.")
+    val td = carpetaWaydroid.resolve("x86_64/libtdjni.so")
+    if (!td.isFile) throw GradleException("Falta prueba-waydroid/x86_64/libtdjni.so")
+    val huella = MessageDigest.getInstance("SHA-256").digest(td.readBytes()).joinToString("") { "%02x".format(it) }
+    if (huella != "72dc635905fd2bd997c96492070de8e9ecb0910814663651b0a064fc5abe354f")
+        throw GradleException("prueba-waydroid/x86_64/libtdjni.so no es la biblioteca esperada.")
+}
 
 abstract class GenerarClaveNativa : DefaultTask() {
     // Interno: como entrada normal, Gradle podría escribir la clave en sus registros e informes.
@@ -70,8 +87,8 @@ android {
         applicationId = "app.arviko.music"
         minSdk = 26
         targetSdk = 36
-        versionCode = 116
-        versionName = "0.12.2"
+        versionCode = 120
+        versionName = "0.14.1"
 
         val locales = Properties().apply {
             providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull?.let { load(it.reader()) }
@@ -83,10 +100,12 @@ android {
         buildConfigField("int", "TG_API_ID", apiId.toString())
         buildConfigField("String", "TG_API_HASH", "\"$apiHash\"")
 
-        val abis = (providers.gradleProperty("arviko.abis").orNull ?: "arm64-v8a,armeabi-v7a")
+        val abis = (if (pruebaWaydroid) "x86_64" else providers.gradleProperty("arviko.abis").orNull ?: "arm64-v8a,armeabi-v7a")
             .split(',').map { it.trim() }.filter { it.isNotEmpty() }
         ndk { abiFilters += abis }
     }
+    // Los textos de la app están en español; los de las bibliotecas venían en 80 idiomas más.
+    androidResources { localeFilters += listOf("es") }
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     sourceSets {
@@ -94,6 +113,7 @@ android {
             java.srcDir(rootProject.file("tdlib/java"))
             jniLibs.srcDir(rootProject.file("tdlib/libs"))
         }
+        if (pruebaWaydroid) getByName("debug") { jniLibs.srcDir(carpetaWaydroid) }
     }
     // Llave de firma de ARVIKO Music. Vive FUERA del proyecto y se crea con herramientas/crear-llave-firma.sh.
     // ~/.config/arviko/firma-music.properties (storeFile, keyAlias y, si se quiere, storePassword);
@@ -140,6 +160,10 @@ android {
         // libtdjni.so pesa ~38 MB en dos ABIs; comprimida en el APK la descarga baja a la mitad (se extrae al instalar).
         jniLibs.useLegacyPackaging = true
     }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { if (pruebaWaydroid) it.enable = false }
 }
 
 composeCompiler { includeComposeMappingFile = false }

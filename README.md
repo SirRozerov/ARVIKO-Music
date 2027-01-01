@@ -36,7 +36,8 @@ anuncios y **todo se queda en tu teléfono**.
 ## Capturas
 
 <div align="center">
-<img src="docs/img/inicio.png" width="200" alt="Inicio, con el botón de Videos, mezclas, escuchado recientemente y destacadas de la semana">
+<img src="docs/img/inicio.png" width="200" alt="Inicio, con los artistas recomendados, tus resúmenes de la semana, el mes y el año, las mezclas y lo escuchado recientemente">
+<img src="docs/img/resumen.png" width="200" alt="El resumen de tu semana, que se abre a pantalla completa y se puede compartir">
 <img src="docs/img/reproductor.png" width="200" alt="Reproductor con los colores de la portada y ARVIKO cantando con su micrófono">
 <img src="docs/img/letra.png" width="200" alt="Letra que avanza con la canción">
 <img src="docs/img/pistas.png" width="200" alt="Todas las canciones con su portada, en oscuro y verde">
@@ -48,10 +49,10 @@ anuncios y **todo se queda en tu teléfono**.
 
 <img src="docs/img/ajustar.png" width="200" alt="Ajustar la letra: un botón azul que se toca cuando cantan la línea">
 <img src="docs/img/compartir-video.png" width="200" alt="Compartir en video: el estilo, el trozo de la canción y lo que va a pesar">
-<img src="docs/img/tienda.png" width="200" alt="La Tienda, con iconos para la app que se canjean con monedas">
+<img src="docs/img/tienda.png" width="200" alt="La Tienda, con aspectos, letras, ondas, accesorios e iconos que se canjean con monedas">
 <img src="docs/img/aspecto.png" width="200" alt="El reproductor con el aspecto Neón puesto">
 
-<img src="docs/img/numeros.png" width="200" alt="Lo más escuchado de la semana y los logros">
+<img src="docs/img/numeros.png" width="200" alt="Lo más escuchado de la semana, los logros y los resúmenes anteriores">
 <img src="docs/img/descargas.png" width="200" alt="Canciones nuevas de canales y grupos de Telegram">
 <img src="docs/img/compartir.png" width="200" alt="Una imagen con la portada y las líneas de la letra que elijas">
 <img src="docs/img/videos.png" width="200" alt="Los videos del teléfono, con el último que dejaste a medias arriba">
@@ -59,8 +60,8 @@ anuncios y **todo se queda en tu teléfono**.
 <img src="docs/img/video.png" width="200" alt="Un video con sus botones debajo y los demás de la carpeta">
 <img src="docs/img/reels.png" width="200" alt="Los videos verticales en su pestaña de Reels">
 
-<sub>Inicio · Reproductor · Letra · Pistas · Tus colores · Listas · Cola · Modo carro · Ajustar la letra · Compartir en video · Tienda · Aspecto Neón · Tus números · Descargas · Compartir canción · Videos · Reproductor de video · Reels.<br>
-<b>Imágenes ilustrativas</b>: las canciones, los artistas, las portadas, las letras, los canales y los videos son inventados.</sub>
+<sub>Inicio · Tus resúmenes · Reproductor · Letra · Pistas · Tus colores · Listas · Cola · Modo carro · Ajustar la letra · Compartir en video · Tienda · Aspecto Neón · Tus números · Descargas · Compartir canción · Videos · Reproductor de video · Reels.<br>
+<b>Imágenes ilustrativas</b>: las canciones, los artistas, las portadas, las letras, los canales y los videos son inventados. Solo son de verdad los artistas recomendados de Inicio.</sub>
 </div>
 
 ## Conoce a ARVIKO
@@ -83,16 +84,33 @@ La mascota del proyecto te acompaña dentro de la app:
 <tr>
 <td width="50%" valign="top">
 
-**📱 Tu canción en foto o en video**<br>
+**📱 Tu canción en foto, en video o en un edit**<br>
 Elige el trozo, de 5 a 60 segundos, y uno de tres estilos. El video se hace en tu teléfono, sin
-internet, con la letra y los colores que tengas puestos.
+internet, con la letra y los colores que tengas puestos. En «Edit» pones tu propia foto o tu video de
+fondo, sin su sonido, y la letra sale encima al ritmo de la canción.
 
 </td>
 <td width="50%" valign="top">
 
 **🪙 Monedas y Tienda**<br>
-Ganas una moneda por cada minuto que escuchas y la canjeas por 20 iconos y 12 aspectos para la
-app. Las monedas solo sirven dentro de la app: no se compran ni se venden.
+Ganas una moneda por cada minuto que escuchas y la canjeas por 20 iconos, 18 aspectos, letras, ondas y
+accesorios para ARVIKO. Seis aspectos son de temporada y vuelven cada año en su fecha. Las monedas solo sirven dentro de la app: no se compran ni se venden.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**🎤 Artistas recomendados**<br>
+Conoce artistas que lo merecen: quiénes son, sus redes y unas canciones de muestra. Con tu
+Telegram conectado escuchas todo su canal sin salir de la app.
+
+</td>
+<td width="50%" valign="top">
+
+**🕺 ARVIKO baila tu música**<br>
+Rapea, rockea o se pone romántico según el género de la canción. Si no acierta, lo mantienes
+pulsado y eliges tú. También sale así en la foto y en el video que compartes.
 
 </td>
 </tr>
@@ -108,7 +126,8 @@ lo que tenías olvidado y lo que todavía no has estrenado.
 
 **🎤 Letras que siguen la canción**<br>
 Toca una línea y salta a esa parte. Si va antes o después que la voz, la ajustas con un toque
-y queda guardada para esa canción.
+y queda guardada para esa canción. Si no tiene letra, la pegas o la escribes y la pones a tiempo
+tocando un botón cuando empieza cada línea.
 
 </td>
 </tr>
@@ -130,9 +149,9 @@ Pocas cosas, botones enormes y letra grande, para tocar sin buscar.
 <tr>
 <td valign="top">
 
-**🏆 Tus números y logros**<br>
-Lo que más escuchaste en la semana, el mes y el año, y logros para compartir. Se calculan en
-tu teléfono.
+**🏆 Tus resúmenes, números y logros**<br>
+Cada lunes sale tu semana, el día 1 tu mes y el 1 de enero tu año: se abren como historias y
+compartes o guardas las imágenes que quieras. Todo se calcula en tu teléfono, sin internet.
 
 </td>
 <td valign="top">
@@ -172,6 +191,22 @@ siguiente capítulo.
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**🙈 Oculta lo que no quieres ver**<br>
+Una canción suelta o una carpeta entera, como los sonidos de un juego. Los archivos siguen en tu
+teléfono y los vuelves a mostrar cuando quieras. Ocultar carpetas necesita Android 10 o superior.
+
+</td>
+<td valign="top">
+
+**🖼️ A tu manera**<br>
+Pon una foto tuya de fondo o de portada en una lista. Y en la Tienda hay aspectos que visten la app
+entera, también el widget.
+
+</td>
+</tr>
 </table>
 
 También trae fondo oscuro o negro con diez colores, un widget para la pantalla de inicio,
@@ -206,7 +241,7 @@ fías, compara la huella de la firma (abajo) o revisa el código: es abierto.
 - **Letras.** Para buscarlas, el nombre de la canción, el artista, el álbum y la duración van a [LRCLIB](https://lrclib.net), una web libre de letras. Se apaga en Ajustes.
 - **Telegram es opcional.** Tu número y el código van directo a Telegram. La sesión se guarda cifrada en el teléfono y «Cerrar sesión» la borra.
 - **Anuncios.** ARVIKO no pone ninguno. En algunos canales Telegram pone los suyos y pide a todas las apps que los enseñen; ARVIKO no gana nada con ellos.
-- **Versión nueva.** Si está activado, la app mira un archivo público en la web de ARVIKO, sin datos tuyos.
+- **Versión nueva y artistas recomendados.** Si está activado, la app mira unos archivos públicos en la web de ARVIKO, sin datos tuyos. Las canciones de muestra se bajan solo cuando las tocas.
 
 Detalles en la [política de privacidad](docs/PRIVACIDAD.md) y los [términos de uso](docs/TERMINOS.md).
 
@@ -226,7 +261,7 @@ instalar una actualización encima si la firma no coincide.
 | **Videos** | Solo si entras en Videos: verlos o guardar su sonido como música. |
 | **Notificaciones** | Los controles de reproducción, el avance de las descargas y los videos que creas para compartir. |
 | **Ajustes del sistema** | Solo si eliges «Usar como tono de llamada». |
-| **Internet** | Letras, Telegram, pasar canciones por Wi-Fi y el aviso de versión nueva. Para oír tu música no hace falta. |
+| **Internet** | Letras, Telegram, artistas recomendados, pasar canciones por Wi-Fi y el aviso de versión nueva. Para oír tu música no hace falta. |
 
 ## Preguntas frecuentes
 
@@ -240,15 +275,15 @@ donde ya estás. Respeta los derechos de autor.
 <details>
 <summary><b>¿Gasta datos?</b></summary>
 
-Para oír tu música, no. Solo usa internet para las letras, Telegram y el aviso de versión nueva.
+Para oír tu música, no. Solo usa internet para las letras, Telegram, los artistas recomendados y el aviso de versión nueva.
 Antes de escuchar canciones de un canal sin Wi-Fi, te avisa.
 </details>
 
 <details>
 <summary><b>¿Las monedas cuestan dinero?</b></summary>
 
-No. Se ganan escuchando y no se pueden comprar, vender ni cambiar por dinero. Solo sirven para
-cambiar el icono y el aspecto de la app.
+No. Se ganan escuchando o con un código de regalo, y no se pueden comprar, vender ni cambiar por dinero. Solo sirven para
+cambiar cómo se ve la app y vestir a ARVIKO.
 </details>
 
 <details>
@@ -262,7 +297,7 @@ para esa canción.
 <summary><b>No sale la letra de una canción</b></summary>
 
 LRCLIB no las tiene todas. Si el título o el artista están mal escritos, corrígelos con «Editar
-canción» y vuelve a mirar.
+canción» y vuelve a mirar. También puedes ponerla tú: en la letra, toca «Poner la letra».
 </details>
 
 <details>

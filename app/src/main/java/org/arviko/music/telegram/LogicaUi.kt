@@ -1,6 +1,7 @@
 package org.arviko.music.telegram
 
 import java.text.Normalizer
+import org.arviko.music.descargas.sinEspacio
 import kotlin.math.ceil
 
 /** Texto corto para una cuenta atrás: «45 s», «1 min 05 s», «2 h 03 min». */
@@ -45,6 +46,16 @@ fun filtrarChats(chats: List<ChatTg>, texto: String): List<ChatTg> {
     return if (q.isEmpty()) chats else chats.filter { sinAcentos(it.titulo).contains(q) }
 }
 
+/** Cada palabra puede estar en el título, el artista o el nombre del archivo, en cualquier orden. */
+fun filtrarAudios(audios: List<AudioTg>, texto: String): List<AudioTg> {
+    val palabras = sinAcentos(texto).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (palabras.isEmpty()) return audios
+    return audios.filter { a -> sinAcentos("${a.titulo} ${a.artista} ${a.nombreArchivo}").let { donde -> palabras.all(donde::contains) } }
+}
+
+fun juntarAudios(unos: List<AudioTg>, otros: List<AudioTg>): List<AudioTg> =
+    (unos + otros).distinctBy(::claveDe).sortedByDescending { it.mensajeId }
+
 fun inicialDe(titulo: String): String =
     titulo.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
 
@@ -56,7 +67,7 @@ fun claveDe(a: AudioTg) = ClaveAudio(a.chatId, a.mensajeId)
 
 /** Un corte de red o un fallo del servidor se arregla solo; un error de la cuenta o del archivo, no. */
 fun valeReintentar(e: Throwable, intento: Int, maximo: Int = 5): Boolean =
-    intento < maximo && (e is java.io.IOException || (e is ErrorTelegram && e.segundosEspera == null && (e.codigo == 0 || e.codigo >= 500)))
+    intento < maximo && !sinEspacio(e) && (e is java.io.IOException || (e is ErrorTelegram && e.segundosEspera == null && (e.codigo == 0 || e.codigo >= 500)))
 
 enum class AntesDeBajar { BAJAR, PEDIR_CONFIRMACION_DATOS }
 
@@ -81,6 +92,9 @@ fun errorParaMostrar(e: Throwable): ErrorUi {
     val m = e.message.orEmpty().uppercase()
     val espera = t?.segundosEspera
     return when {
+        sinEspacio(e) -> ErrorUi("No queda espacio en el teléfono. Libera un poco y prueba otra vez.")
+        e is TelegramNoContesta -> ErrorUi("Telegram está tardando en contestar. Revisa tu internet y toca «Continuar» otra vez.")
+        "VERIFICATION_FAILED" in m -> ErrorUi("Telegram pide una comprobación que solo tienen sus apps. Prueba a entrar con el código QR.")
         espera != null -> ErrorUi("Telegram pide esperar un poco antes de volver a intentar.", espera)
         "PHONE_NUMBER_INVALID" in m -> ErrorUi("Ese número no es válido. Escríbelo con el código del país, por ejemplo +53.")
         "PHONE_NUMBER_BANNED" in m -> ErrorUi("Telegram no deja usar ese número.")

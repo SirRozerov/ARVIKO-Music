@@ -147,10 +147,22 @@ class PlayerController(private val context: Context) {
     fun play(songs: List<Song>, startIndex: Int) = run { c ->
         if (songs.isEmpty()) return@run
         val primera = startIndex.coerceIn(0, songs.lastIndex)
-        PlaybackService.pedirRecorrido(songs.map { it.id.toString() }, mezclarDesde(songs.size, primera).takeIf { c.shuffleModeEnabled })
+        PlaybackService.pedirRecorridoDeCola(songs.map { it.id.toString() }, null)
         c.setMediaItems(songs.map(::item), primera, 0)
         c.prepare()
         c.play()
+    }
+
+    fun mezclar(songs: List<Song>) = run { c ->
+        if (songs.isEmpty()) return@run
+        c.shuffleModeEnabled = true
+        play(songs, songs.indices.random())
+    }
+
+    fun enOrden(songs: List<Song>) = run { c ->
+        if (songs.isEmpty()) return@run
+        c.shuffleModeEnabled = false
+        play(songs, 0)
     }
 
     /** Sigue con la última cola, o con la de al lado si hay [salto]; solo si ya no queda ninguna de sus canciones se toca [otras]. */
@@ -200,19 +212,37 @@ class PlayerController(private val context: Context) {
     }
     fun skipTo(index: Int) = run { if (index in 0 until it.mediaItemCount) { it.seekTo(index, 0); Util.handlePlayButtonAction(it) } }
     /** Al cerrar la sesión de Telegram sus canciones ya no se pueden leer. */
-    fun quitarSinGuardar() = run { c -> played.clear(); for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { it < 0 && !org.arviko.music.data.Abiertas.es(it) } == true) c.removeMediaItem(i) }
+    fun quitarSinGuardar() = run { c -> played.clear(); for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { it < 0 && !org.arviko.music.data.Abiertas.es(it) && !org.arviko.music.data.Muestras.es(it) } == true) c.removeMediaItem(i) }
     fun clearQueue() = run { it.clearMediaItems() }
     fun quitar(ids: List<Long>) = run { c ->
         val fuera = ids.mapTo(HashSet()) { it.toString() }
+        val queda = idsDe(c).map { it !in fuera }
+        val orden = recorridoDe(c)
+        val actual = c.currentMediaItemIndex
+        // Media3 se para si la que suena es la última de la lista, aunque con la mezcla o la repetición quedaran otras por sonar.
+        proximaQueQueda(orden, actual) { queda[it] }?.takeIf { it != actual }?.let { sigue ->
+            if (orden.indexOf(sigue) < orden.indexOf(actual) && c.repeatMode == Player.REPEAT_MODE_OFF) c.pause()
+            c.seekTo(sigue, 0)
+        }
+        var hasta = queda.size
+        while (hasta > 0) {
+            var desde = hasta
+            while (desde > 0 && !queda[desde - 1]) desde--
+            if (desde < hasta) c.removeMediaItems(desde, hasta)
+            hasta = if (desde < hasta) desde else hasta - 1
+        }
         played.clear()
-        for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId in fuera) c.removeMediaItem(i)
+        lastIndex = c.currentMediaItemIndex
     }
     fun restaurar(songs: List<Song>, indice: Int, posicionMs: Long, sonando: Boolean, recorrido: List<Int>) = run { c ->
-        PlaybackService.pedirRecorrido(songs.map { it.id.toString() }, recorrido.takeIf { c.shuffleModeEnabled })
+        val ids = songs.map { it.id.toString() }
+        val orden = recorrido.takeIf { c.shuffleModeEnabled }
         // Con la misma canción sonando solo se devuelve lo que falta alrededor, sin cortar el sonido.
         val actual = c.currentMediaItem?.mediaId
         if (actual != null && actual == songs.getOrNull(indice)?.id?.toString()) {
             played.clear()
+            PlaybackService.pedirRecorrido(ids, orden)
+            if (idsDe(c) == ids) return@run
             val aqui = c.currentMediaItemIndex
             if (aqui + 1 < c.mediaItemCount) c.removeMediaItems(aqui + 1, c.mediaItemCount)
             if (aqui > 0) c.removeMediaItems(0, aqui)
@@ -220,6 +250,7 @@ class PlayerController(private val context: Context) {
             c.addMediaItems(0, songs.take(indice).map(::item))
             return@run
         }
+        PlaybackService.pedirRecorridoDeCola(ids, orden)
         c.setMediaItems(songs.map(::item), indice.coerceIn(0, songs.lastIndex), posicionMs)
         c.prepare()
         if (sonando) c.play()
@@ -243,6 +274,8 @@ class PlayerController(private val context: Context) {
     private var lastId: String? = null
     private var goingBack = false
 
+    /** La que volvería a sonar al ir atrás; nula si no hay ninguna apuntada y toca la de antes en la cola. */
+    fun laDeAntes(): Long? = played.lastOrNull()?.let { _state.value.queueIds.getOrNull(it) }
     /** Con [siempre] va a la de antes aunque la actual lleve rato sonando. */
     fun previous(siempre: Boolean = false) = run { c ->
         if (!siempre && c.currentPosition > 3000) { c.seekTo(0); return@run }
@@ -266,11 +299,16 @@ class PlayerController(private val context: Context) {
     private fun item(s: Song) = itemDe(s)
 }
 
+internal const val NO_DISPONIBLE_AHORA = "Esta canción no está disponible ahora"
+
 // Media3 da los códigos en inglés («ERROR_CODE_IO_FILE_NOT_FOUND»); aquí se dicen en palabras.
 internal fun motivoDeError(codigo: Int): String = when (codigo) {
     org.arviko.music.telegram.ArchivosDeEscucha.SIN_WIFI -> "Se fue el Wi-Fi. Toca la canción en su canal para seguir con datos"
     androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
     androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Sin internet. Cuando vuelva, toca reproducir"
+    // Solo las canciones de muestra se piden a una web.
+    androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+    androidx.media3.common.PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE -> NO_DISPONIBLE_AHORA
     androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "No encuentro el archivo. ¿Lo borraste o moviste?"
     androidx.media3.common.PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "No tengo permiso para abrir esta canción"
     androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,

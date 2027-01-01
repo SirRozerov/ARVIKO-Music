@@ -1,5 +1,8 @@
 package org.arviko.music.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import org.arviko.music.MusicViewModel
 import org.arviko.music.Tab
 import org.arviko.music.data.ColorPrincipal
@@ -51,16 +55,21 @@ fun AparienciaScreen(vm: MusicViewModel, onBack: () -> Unit, onTienda: () -> Uni
     val estado by vm.player.state.collectAsState()
     val muestra = remember(songs, estado.currentId) { (listOfNotNull(songs.firstOrNull { it.id == estado.currentId }) + songs).distinctBy { it.albumId to it.coverPath }.take(10) }
     val conMuestras = !ventanaBaja()
+    val ruta by Settings.fotoFondo.collectAsState()
+    val oscurecer by Settings.fondoOscurecer.collectAsState()
+    val difuminar by Settings.fondoDifuminar.collectAsState()
+    val elegirFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(vm::ponerFotoDeFondo) }
     Column {
         BackHeader("Apariencia", onBack = onBack)
         LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = finDeLista()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (conMuestras) item {
                 Row(Modifier.fillMaxWidth().padding(bottom = 18.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
                     MiniReproductor(muestra.firstOrNull(), color)
-                    MiniLista(muestra, cristal && !lento)
+                    MiniLista(muestra, cristal && !lento, ruta, oscurecer, difuminar)
                 }
             }
             item { SettingsRow(Ico.Tienda, "Tienda de iconos y aspectos", aspecto?.let { "Tienes puesto «${it.nombre}»" } ?: "Cámbiale la cara a la app con tus monedas", onTienda) }
+            item { FotoDeFondo(muestra, cristal && !lento, ruta, oscurecer, difuminar, { elegirFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { vm.quitarFotoDeFondo() } }
             aspecto?.let { item { AvisoRecuadro("El fondo y los colores de aquí abajo se guardan y vuelven cuando pongas el aspecto de siempre.", Modifier.padding(vertical = 6.dp)) } }
             item {
                 Bloque("Fondo") { Fondo.entries.forEach { f -> Pill(f.nombre, fondo == f) { Settings.setFondo(f) } } }
@@ -116,6 +125,43 @@ private fun Muestra(c: ColorPrincipal, elegido: Boolean, alTocar: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FotoDeFondo(songs: List<Song>, vidrio: Boolean, ruta: String?, oscurecer: Int, difuminar: Int, alElegir: () -> Unit, alQuitar: () -> Unit) {
+    val p = LocalPaleta.current
+    var minimo by remember { mutableIntStateOf((MENOS_OSCURO * 100).toInt()) }
+    var oscuro by remember(oscurecer) { mutableIntStateOf(oscurecer) }
+    var borroso by remember(difuminar) { mutableIntStateOf(difuminar) }
+    Column(Modifier.fillMaxWidth().clip(FormaCaja).background(Card).padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)) {
+        Text("Foto de fondo", style = MaterialTheme.typography.titleSmall)
+        Text("Se ve en Inicio, Pistas, Artistas, Listas y Descargas. La foto se queda en tu teléfono.", color = TextSoft, style = MaterialTheme.typography.bodySmall)
+        if (ruta != null) Row(Modifier.fillMaxWidth().padding(top = 12.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.Center) { MiniLista(songs, vidrio, ruta, oscuro, borroso) { minimo = (it * 100).toInt() } }
+        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            PrimaryButton(if (ruta == null) "Elegir foto" else "Cambiar foto", Ico.Gallery) { alElegir() }
+            if (ruta != null) SecondaryButton("Quitar foto") { alQuitar() }
+        }
+        if (ruta != null) {
+            Ajuste(if (p.claro) "Aclarar" else "Oscurecer", oscuro.coerceIn(minimo, (MAS_OSCURO * 100).toInt()), minimo..(MAS_OSCURO * 100).toInt(), { oscuro = it }) { Settings.setFondoOscurecer(oscuro) }
+            Ajuste("Difuminar", borroso, 0..100, { borroso = it }) { Settings.setFondoDifuminar(borroso) }
+        }
+        Text("Con «Negro puro», la foto se ve en lugar del negro. Al quitarla, vuelve el negro.", Modifier.padding(top = 8.dp), color = TextSoft, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Guarda al dejar quieta la barra: preparar el fondo entero en cada paso haría trabajar de más al teléfono. */
+@Composable
+private fun Ajuste(nombre: String, valor: Int, rango: IntRange, alMover: (Int) -> Unit, alDejar: () -> Unit) {
+    var movida by remember { mutableStateOf(false) }
+    val dejar by rememberUpdatedState(alDejar)
+    LaunchedEffect(valor, movida) { if (movida) { kotlinx.coroutines.delay(300); dejar(); movida = false } }
+    DisposableEffect(Unit) { onDispose { if (movida) dejar() } }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text(nombre, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text("$valor %", color = TextSoft, style = MaterialTheme.typography.bodyMedium)
+    }
+    Deslizador(valor.toFloat(), { alMover(it.roundToInt()); movida = true }, rango.first.toFloat()..rango.last.toFloat(), 0, nombre)
+}
+
 private val MarcoMini = RoundedCornerShape(20.dp)
 
 @Composable
@@ -140,12 +186,17 @@ private fun RowScope.MiniReproductor(song: Song?, conColor: Boolean) = TelefonoM
 } }
 
 @Composable
-private fun RowScope.MiniLista(songs: List<Song>, vidrio: Boolean) = TelefonoMini {
+private fun RowScope.MiniLista(songs: List<Song>, vidrio: Boolean, ruta: String?, oscurecer: Int, difuminar: Int, alMedir: (Float) -> Unit = {}) = TelefonoMini { SobreFoto(ruta != null) {
+    val base = LocalPaleta.current
+    val foto = rememberFondoConFoto(ruta, base, oscurecer, difuminar, MEDIDA_MINI)
+    LaunchedEffect(foto) { foto?.let { alMedir(it.minimo) } }
+    if (foto != null) androidx.compose.foundation.Image(foto.imagen, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     val anchos = listOf(52, 70, 60, 46, 64, 50, 72, 56, 40, 66)
     Column(Modifier.padding(start = 5.dp, end = 5.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Raya(44.dp, 8.dp, TextMain, Modifier.padding(start = 6.dp, bottom = 0.dp))
         Spacer(Modifier.height(5.dp))
-        anchos.forEachIndexed { i, a ->
+        // Con foto la barra de abajo no tapa: las dos últimas filas se verían a través de ella.
+        anchos.take(if (ruta != null) 8 else anchos.size).forEachIndexed { i, a ->
             Row(Modifier.fillMaxWidth().height(23.dp).background(Card, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 CoverArt(songs.getOrNull(i % songs.size.coerceAtLeast(1)), 17.dp, RoundedCornerShape(4.dp))
                 Raya(a.dp, 4.dp, TenueIcono.copy(alpha = 0.7f), Modifier.padding(start = 6.dp))
@@ -159,8 +210,10 @@ private fun RowScope.MiniLista(songs: List<Song>, vidrio: Boolean) = TelefonoMin
         Row(Modifier.fillMaxWidth().height(26.dp).then(if (vidrio) barra else Modifier.background(Barra, forma)).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Raya(50.dp, 4.dp, IconoClaro); Spacer(Modifier.weight(1f)); Raya(16.dp, 16.dp, ArvikoBlue)
         }
-        Row(Modifier.fillMaxWidth().height(25.dp).then(if (vidrio) barra else Modifier.background(Black, forma)), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(25.dp).then(if (vidrio) barra else if (ruta != null) Modifier else Modifier.background(Black, forma)), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
             Raya(16.dp, 9.dp, ArvikoBlue); repeat(3) { Raya(8.dp, 8.dp, TenueIcono.copy(alpha = 0.7f)) }
         }
     }
-}
+} }
+
+private val MEDIDA_MINI = androidx.compose.ui.unit.IntSize(240, 480)

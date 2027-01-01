@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 import org.arviko.music.CompartirViewModel
 import org.arviko.music.Envio
 import org.arviko.music.MusicViewModel
+import org.arviko.music.data.Catalogo
 import org.arviko.music.descargas.RecibirDeTelefono
 import org.arviko.music.telegram.bytesLegibles
 
@@ -111,11 +113,8 @@ private fun Enviar(vm: CompartirViewModel, music: MusicViewModel) {
 private fun ElegirCanciones(vm: CompartirViewModel, music: MusicViewModel, error: String?) {
     val canciones by music.songs.collectAsState()
     val elegidas by vm.elegidas.collectAsState()
-    var filtro by remember { mutableStateOf("") }
-    val visibles = remember(canciones, filtro) {
-        val q = filtro.trim().lowercase()
-        if (q.isEmpty()) canciones else canciones.filter { q in it.title.lowercase() || q in it.artist.lowercase() }
-    }
+    var filtro by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val visibles = remember(canciones, filtro) { if (filtro.isBlank()) canciones else Catalogo.de(canciones).pistas(filtro) }
     CabeceraQueSeVa({
         if (elegidas.isNotEmpty()) Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(FormaCaja).background(AzulHondo).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -132,17 +131,18 @@ private fun ElegirCanciones(vm: CompartirViewModel, music: MusicViewModel, error
             if (visibles.size > 1) item {
                 TextButton({ vm.elegirTodas(visibles.map { it.id }) }) { Text(if (visibles.all { it.id in elegidas }) "Quitar la selección" else "Elegir todas (${visibles.size})") }
             }
-            items(visibles, key = { it.id }) { s ->
+            items(visibles, key = { it.id }, contentType = { "cancion" }) { s ->
                 val elegida = s.id in elegidas
                 Row(
                     Modifier.fillMaxWidth().clip(FormaFila).background(if (elegida) AzulHondo else Card)
-                        .clickable { vm.alternar(s.id) }.heightIn(min = 54.dp).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                        .clickable { vm.alternar(s.id) }.heightIn(min = 54.dp).padding(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Riel), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(end = 12.dp).size(22.dp).clip(CircleShape).background(if (elegida) ArvikoBlue else Riel), contentAlignment = Alignment.Center) {
                         if (elegida) Icon(Ico.Check, "Elegida", tint = SobreBoton, modifier = Modifier.size(14.dp))
                     }
-                    Column(Modifier.weight(1f)) {
+                    CoverArt(s, 40.dp, RoundedCornerShape(9.dp))
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                         Text(s.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextSoft, style = MaterialTheme.typography.bodySmall)
                     }

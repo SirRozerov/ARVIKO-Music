@@ -75,6 +75,7 @@ fun rememberBorrar(songs: List<Song>, vm: MusicViewModel, alCancelar: () -> Unit
     val yaPedidas = remember { HashSet<Long>() }
     fun cancelar() { activo = false; alCancelar() }
     fun terminar() {
+        vm.porBorrar = emptyList()
         if (borradas.isNotEmpty()) vm.trasBorrar(borradas.toList())
         Toast.makeText(context, textoBorradas(songs, borradas.size), Toast.LENGTH_SHORT).show()
         alTerminar()
@@ -110,6 +111,7 @@ fun rememberBorrar(songs: List<Song>, vm: MusicViewModel, alCancelar: () -> Unit
             confirmButton = {
                 TextButton({
                     esperando = true
+                    vm.porBorrar = songs
                     when {
                         Build.VERSION.SDK_INT >= 30 -> runCatching { sistema.launch(IntentSenderRequest.Builder(MediaStore.createDeleteRequest(context.contentResolver, songs.map { it.uri }).intentSender).build()) }.onFailure { terminar() }
                         Build.VERSION.SDK_INT == 29 -> directo()

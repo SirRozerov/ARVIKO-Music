@@ -21,6 +21,7 @@ object Enlaces {
     val TERMINOS get() = alPublicar(WEB + "music/terminos.html")
     /** Archivo version.json con versionCode, versionName, url, sha256 y notas. */
     val URL_VERSION get() = alPublicar(WEB + "music/version.json")
+    val URL_ARTISTAS get() = alPublicar(WEB + "music/artistas.json")
     /** Página que abre una lista compartida; el AndroidManifest tiene esta misma dirección. */
     const val LISTA = WEB + "music/lista/"
     /** Dónde puede estar alojada la descarga (la app solo abre enlaces que empiecen así). */

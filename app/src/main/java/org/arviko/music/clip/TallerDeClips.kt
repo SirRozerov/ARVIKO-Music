@@ -3,6 +3,8 @@ package org.arviko.music.clip
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,18 +23,22 @@ import java.util.concurrent.CancellationException
 enum class EnGaleria { No, Guardando, Si }
 
 sealed interface EstadoClip {
-    data object Eligiendo : EstadoClip
-    data class Creando(val songId: Long, val avance: Float) : EstadoClip
-    data class Listo(val songId: Long, val titulo: String, val archivo: File, val duraMs: Long, val forma: FormaClip, val galeria: EnGaleria = EnGaleria.No, val compartido: Boolean = false) : EstadoClip
-    data class Fallo(val songId: Long, val texto: String) : EstadoClip
+    val songId: Long?
+    data object Eligiendo : EstadoClip { override val songId = null }
+    data class Creando(override val songId: Long, val avance: Float, val edit: Boolean = false, val conVideo: Boolean = false) : EstadoClip
+    data class Listo(override val songId: Long, val titulo: String, val archivo: File, val duraMs: Long, val forma: FormaClip, val galeria: EnGaleria = EnGaleria.No, val compartido: Boolean = false, val edit: Boolean = false) : EstadoClip
+    data class Fallo(override val songId: Long, val texto: String) : EstadoClip
 }
 
 /** Todo lo que hace falta para crear un video, fijado al tocar «Crear video»: cambiar de aspecto o de canción después no lo altera. */
-class PedidoClip(val song: Song, val escena: EscenaClip, val estilo: EstiloClip, val forma: FormaClip, val tema: TemaClip) {
+class PedidoClip(val song: Song, val escena: EscenaClip, val estilo: EstiloClip, val forma: FormaClip, val tema: TemaClip, val edit: PedidoEdit? = null) {
+    internal fun dibujo(context: Context, e: EscenaClip, ancho: Int, alto: Int): DibujoDeVideo =
+        if (edit != null) DibujoEdit(context, e, edit, forma, ancho, alto) else DibujoClip(context, e, estilo, forma, tema, ancho, alto)
+
     /** Si de los dos saldría el mismo video. */
     fun igualQue(o: PedidoClip): Boolean {
         val a = escena; val b = o.escena
-        return song.id == o.song.id && song.uri == o.song.uri && estilo == o.estilo && forma == o.forma && tema.igualQue(o.tema) &&
+        return song.id == o.song.id && song.uri == o.song.uri && estilo == o.estilo && forma == o.forma && (if (edit != null && o.edit != null) edit.igualQue(o.edit) else edit == o.edit && tema.igualQue(o.tema)) &&
             a.inicioMs == b.inicioMs && a.duraMs == b.duraMs && a.titulo == b.titulo && a.artista == b.artista && a.lineas == b.lineas && a.texto.trim() == b.texto.trim() &&
             (a.portada === b.portada || a.portada != null && b.portada != null && a.portada.sameAs(b.portada))
     }
@@ -58,20 +64,23 @@ class TallerDeClips(private val context: Context, private val crear: (PedidoClip
         if (_estado.value is EstadoClip.Creando) return
         ultimo?.let { (antes, listo) -> if (antes.igualQue(p) && listo.archivo.isFile) { _estado.value = listo; return } }
         olvidarUltimo()
-        _estado.value = EstadoClip.Creando(p.song.id, 0f)
+        _estado.value = EstadoClip.Creando(p.song.id, 0f, p.edit != null, p.edit?.video != null)
         _muestra.value = null
         ServicioClip.empezar(context)
         val este = ambito.launch {
             val salida = File(carpeta, "clip-${System.currentTimeMillis()}.mp4")
             try {
-                _muestra.value = runCatching { Bitmap.createBitmap(360, 360 * p.forma.alto / p.forma.ancho, Bitmap.Config.ARGB_8888).also { DibujoClip(context, p.escena, p.estilo, p.forma, p.tema, it.width, it.height).pintar(Canvas(it), p.escena.duraMs / 3) } }.getOrNull()
+                _muestra.value = runCatching { Bitmap.createBitmap(360, 360 * p.forma.alto / p.forma.ancho, Bitmap.Config.ARGB_8888).also { b ->
+                    p.edit?.pintarVideo(context, b, p.escena.duraMs / 3)
+                    p.dibujo(context, p.escena, b.width, b.height).pintar(Canvas(b), p.escena.duraMs / 3f)
+                } }.getOrNull()
                 limpiar(System.currentTimeMillis() - UNA_HORA_MS)
                 crear(p, salida) { a ->
                     if (!isActive) throw CancellationException()
                     _estado.update { if (it is EstadoClip.Creando) it.copy(avance = a) else it }
                 }
                 if (!isActive) throw CancellationException()
-                val listo = EstadoClip.Listo(p.song.id, p.song.title, salida, p.escena.duraMs, p.forma)
+                val listo = EstadoClip.Listo(p.song.id, p.song.title, salida, p.escena.duraMs, p.forma, edit = p.edit != null)
                 synchronized(this@TallerDeClips) { ultimo = p to listo; _estado.value = listo }
             } catch (e: CancellationException) {
                 salida.delete()
@@ -127,9 +136,16 @@ class TallerDeClips(private val context: Context, private val crear: (PedidoClip
     private companion object { const val UNA_HORA_MS = 3_600_000L }
 }
 
+private fun PedidoEdit.pintarVideo(context: Context, b: Bitmap, ms: Long) {
+    val v = video ?: return
+    val cuadro = cuadroDelVideo(context, v, videoInicioMs + ms, b.height) ?: return
+    val r = encuadre.dentro().sitio(v.ancho, v.alto, b.width.toFloat(), b.height.toFloat())
+    Canvas(b).drawBitmap(cuadro, null, RectF(r[0], r[1], r[2], r[3]), Paint(Paint.FILTER_BITMAP_FLAG))
+}
+
 private fun crearDeVerdad(context: Context, p: PedidoClip, salida: File, avance: (Float) -> Unit) {
     val e = p.escena
     crearClip(context, p.song.uri, e.inicioMs, e.duraMs, p.forma, salida, { ancho, alto, dura, niveles ->
-        DibujoClip(context, EscenaClip(e.titulo, e.artista, e.portada, e.onda, e.lineas, e.inicioMs, dura, e.cancionMs, niveles ?: e.trozo, e.texto), p.estilo, p.forma, p.tema, ancho, alto)
-    }, avance)
+        p.dibujo(context, EscenaClip(e.titulo, e.artista, e.portada, e.onda, e.lineas, e.inicioMs, dura, e.cancionMs, niveles ?: e.trozo, e.texto, e.baile, e.accesorios), ancho, alto)
+    }, p.edit?.bitsPorPunto ?: BITS_POR_PUNTO, p.edit?.run { video?.let { VideoDetras(it, videoInicioMs, encuadre) } }, avance)
 }

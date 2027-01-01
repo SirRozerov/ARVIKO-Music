@@ -6,11 +6,13 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -22,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.arviko.music.R
 import org.arviko.music.data.Aspecto
+import org.arviko.music.data.LetraApp
+import org.arviko.music.data.Monedas
+import org.arviko.music.data.OndaApp
 import androidx.compose.ui.text.font.FontSynthesis
 import org.arviko.music.data.Fondo
 
@@ -40,14 +45,30 @@ val Inter = FontFamily(
     }
 )
 
+/** Lo elegido en la tienda; vacío deja lo del aspecto. */
+internal val LocalLetra = staticCompositionLocalOf<LetraApp?> { null }
+internal val LocalOnda = staticCompositionLocalOf<OndaApp?> { null }
+
+private val LetraApp.escala get() = when (this) { LetraApp.Pixel -> 1.04f; LetraApp.Maquina -> .96f; LetraApp.Manuscrita -> .95f; LetraApp.Urbana, LetraApp.Gruesa -> .98f; LetraApp.Futurista -> .9f; else -> 1f }
+internal val LetraApp.recurso get() = when (this) {
+    LetraApp.Redonda -> R.font.titulo_redonda; LetraApp.Elegante -> R.font.titulo_elegante; LetraApp.Maquina -> R.font.titulo_maquina; LetraApp.Pixel -> R.font.titulo_pixel
+    LetraApp.Manuscrita -> R.font.titulo_manuscrita; LetraApp.Urbana -> R.font.titulo_urbana; LetraApp.Futurista -> R.font.titulo_futurista; LetraApp.Gruesa -> R.font.titulo_gruesa
+}
+internal val LetraApp.familia get() = FontFamily(Font(recurso))
+
 /** Los títulos llevan la letra del aspecto. Consola y Cuaderno la llevan en todo: mezcladas con la de siempre se veían a medias. */
-private fun tipografia(a: Aspecto?): Typography {
+internal fun tipografia(a: Aspecto?, elegida: LetraApp?): Typography {
     val t = tipografia()
-    val d = a?.diseno ?: return t
-    val familia = FontFamily(Font(d.letra))
+    val d = a?.diseno
+    if (d == null && elegida == null) return t
+    val familia = elegida?.familia ?: FontFamily(Font(d!!.letra))
+    val delAspecto = d?.takeIf { it.todoConLetra }?.let { FontFamily(Font(it.letra)) }
+    val escala = elegida?.escala ?: d!!.escala
     // Estas letras traen un solo grosor: engordarlas a la fuerza las emborrona.
-    fun TextStyle.suya() = copy(fontFamily = familia, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None, letterSpacing = 0.sp, fontSize = fontSize * d.escala)
-    fun TextStyle.siTodo() = if (d.todoConLetra) suya() else this
+    val negrita = elegida == null && d?.negrita == true
+    fun TextStyle.suya() = copy(fontFamily = familia, fontWeight = if (negrita) FontWeight.Bold else FontWeight.Normal, fontSynthesis = if (negrita) FontSynthesis.Weight else FontSynthesis.None, letterSpacing = 0.sp, fontSize = fontSize * escala)
+    // La letra elegida es para los títulos: lo pequeño sigue con la del aspecto o la de siempre.
+    fun TextStyle.siTodo() = if (delAspecto != null) copy(fontFamily = delAspecto, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None, letterSpacing = 0.sp, fontSize = fontSize * d!!.escala) else this
     return t.copy(
         displayLarge = t.displayLarge.suya(), displayMedium = t.displayMedium.suya(), displaySmall = t.displaySmall.suya(),
         headlineLarge = t.headlineLarge.suya(), headlineMedium = t.headlineMedium.suya(), headlineSmall = t.headlineSmall.suya(), titleLarge = t.titleLarge.suya(),
@@ -76,10 +97,21 @@ private fun tipografia(): Typography {
     )
 }
 
+// Cada fila pregunta esto cuatro o cinco veces: se averigua una sola vez arriba y las filas solo lo leen.
+private val LocalQuieta = staticCompositionLocalOf<Boolean?> { null }
+private val LocalLigeras = staticCompositionLocalOf<Boolean?> { null }
+
 @Composable
-fun sinAnimaciones(): Boolean {
+fun sinAnimaciones(): Boolean = LocalQuieta.current ?: averiguaQuieta()
+
+@Composable
+internal fun portadasLigeras(): Boolean = LocalLigeras.current ?: org.arviko.music.data.Settings.lowCovers.collectAsState().value
+
+@Composable
+private fun averiguaQuieta(): Boolean {
     val contexto = LocalContext.current
-    val sistema = remember(contexto) { !animationsEnabled(contexto) }
+    var sistema by remember(contexto) { androidx.compose.runtime.mutableStateOf(!animationsEnabled(contexto)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(contexto) { sistema = !animationsEnabled(contexto); onPauseOrDispose { } }
     val viejo by org.arviko.music.data.Settings.oldPhone.collectAsState()
     return sistema || viejo
 }
@@ -87,13 +119,15 @@ fun sinAnimaciones(): Boolean {
 @Composable
 fun ArvikoTheme(paleta: Paleta = paletaElegida(), content: @Composable () -> Unit) {
     // Sin Surface el color del texto por defecto es negro y sobre fondo negro no se lee nada.
-    ConPaleta(paleta) { Surface(color = Black, contentColor = TextMain, content = content) }
+    val letra by Monedas.letraALaVista.collectAsState(Monedas.letra.value)
+    val onda by Monedas.ondaALaVista.collectAsState(Monedas.onda.value)
+    CompositionLocalProvider(LocalLetra provides letra, LocalOnda provides onda, LocalQuieta provides averiguaQuieta(), LocalLigeras provides org.arviko.music.data.Settings.lowCovers.collectAsState().value) { ConPaleta(paleta) { Surface(color = Black, contentColor = TextMain, content = content) } }
 }
 
 @Composable
 fun ConPaleta(paleta: Paleta, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPaleta provides paleta, LocalContentColor provides paleta.texto) {
-        MaterialTheme(colorScheme = remember(paleta) { esquemaDe(paleta) }, typography = remember(paleta.aspecto) { tipografia(paleta.aspecto) }, shapes = Formas, content = content)
+        MaterialTheme(colorScheme = remember(paleta) { esquemaDe(paleta) }, typography = LocalLetra.current.let { l -> remember(paleta.aspecto, l) { tipografia(paleta.aspecto, l) } }, shapes = Formas, content = content)
     }
 }
 

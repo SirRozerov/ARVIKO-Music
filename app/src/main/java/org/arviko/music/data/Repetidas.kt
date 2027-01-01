@@ -11,4 +11,4 @@ fun buscarRepetidas(songs: List<Song>): List<List<Song>> =
             sorted.forEach { s -> val p = partes.lastOrNull(); if (p != null && s.durationMs - p.last().durationMs <= 3000) p += s else partes += mutableListOf(s) }
             partes.filter { it.size > 1 }
         }
-        .sortedBy { it.first().title.lowercase() }
+        .alfabetico { it.first().title }

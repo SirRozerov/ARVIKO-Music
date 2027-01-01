@@ -57,6 +57,7 @@ import java.util.function.Consumer
 class FuenteCristal(val capa: GraphicsLayer) {
     // Sin estado: solo lo lee el dibujo del cristal, que ya se repinta cuando se mueve.
     var origen: Offset = Offset.Zero
+    var foto: (androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit)? = null
 }
 
 val LocalFuenteCristal = staticCompositionLocalOf<FuenteCristal?> { null }
@@ -96,6 +97,7 @@ fun Modifier.cristalO(liso: Color, forma: Shape): Modifier {
             capa.renderEffect = BlurEffect(radio, radio, TileMode.Clamp)
             capa.record(this, layoutDirection, size.toIntSize()) {
                 drawRect(p.fondo)
+                fuente.foto?.let { translate(-origen.x, -origen.y) { it() } }
                 translate(fuente.origen.x - origen.x, fuente.origen.y - origen.y) { drawLayer(fuente.capa) }
             }
             clipPath(Path().apply { addOutline(contorno) }) { drawLayer(capa) }
@@ -143,7 +145,7 @@ private fun tinteDeVentana(): Color = LocalPaleta.current.cristal.copy(alpha = i
 @Composable
 fun Hoja(alCerrar: () -> Unit, estado: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), liso: Color = Card, contenido: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
-        alCerrar, sheetState = estado, containerColor = if (cristalActivo()) tinteDeVentana() else liso,
+        alCerrar, sheetState = estado, containerColor = if (cristalActivo()) tinteDeVentana() else liso.copy(alpha = 1f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), dragHandle = { Tirador() },
     ) {
         DesenfocarDetras()

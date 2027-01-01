@@ -32,6 +32,14 @@ class Visitas(
         }
     }
 
+    /** Sonó de verdad: se dice cada vez que se escucha, aunque ya se hubiera visto en la lista. Telegram decide si suma. */
+    fun seOyo(audio: AudioTg) {
+        if (!audio.esDeCanal) return
+        val clave = claveDe(audio)
+        synchronized(this) { contadas += clave; porContar -= clave }
+        ambito.launch { enviar(clave.chatId, listOf(clave)) }
+    }
+
     @Synchronized fun olvidar() { contadas.clear(); porContar.clear() }
 
     @Synchronized private fun tomar(): List<ClaveAudio> = porContar.toList().also { porContar.clear(); contadas += it }

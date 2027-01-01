@@ -3,7 +3,6 @@ package org.arviko.music.data
 import android.content.ContentUris
 import android.content.Context
 import android.provider.MediaStore
-import java.text.Normalizer
 
 data class ListEntry(val path: String? = null, val title: String? = null, val artist: String? = null, val songId: Long? = null)
 
@@ -67,13 +66,12 @@ object PlaylistImporter {
         return out
     }
 
-    private fun norm(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
     private fun cleanPath(p: String) = p.replace('\\', '/').removePrefix("file://").lowercase()
 
     fun match(list: FoundList, songs: List<Song>): MatchResult {
         val byId = songs.associateBy { it.id }
         val byName = songs.groupBy { cleanPath(it.path).substringAfterLast('/') }
-        val byTitle = songs.groupBy { norm(it.title) }
+        val byTitle = songs.groupBy { nombreLimpio(it.title) }
         val found = ArrayList<Song>()
         val missing = ArrayList<String>()
         for (e in list.entries) {
@@ -93,8 +91,8 @@ object PlaylistImporter {
 
     private fun matchTitle(e: ListEntry, byTitle: Map<String, List<Song>>): Song? {
         val title = e.title ?: e.path?.replace('\\', '/')?.substringAfterLast('/')?.substringBeforeLast('.') ?: return null
-        val c = byTitle[norm(title)] ?: return null
-        val artist = e.artist?.let { norm(it) }
-        return if (artist != null) c.firstOrNull { norm(it.artist) == artist } ?: c.first() else c.first()
+        val c = byTitle[nombreLimpio(title).ifEmpty { return null }] ?: return null
+        val artist = e.artist?.let(::nombreLimpio)
+        return if (artist != null) c.firstOrNull { nombreLimpio(it.artist) == artist } ?: c.first() else c.first()
     }
 }

@@ -13,6 +13,8 @@ private val PROPAGANDA = Regex("""@\w+|\b(https?://|www\.|t\.me/)\S+""", RegexOp
 private val NUMERO_DE_PISTA = Regex("""^\d{1,3}\s*[.\-_]\s+""")
 private val ENTRE_ARTISTAS = Regex("""\s*(,|;|/|&|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b|\sx\s)\s*""", RegexOption.IGNORE_CASE)
 
+internal fun separarArtistas(texto: String): List<String> = texto.replace(PROPAGANDA, " ").split(ENTRE_ARTISTAS).map { it.trim(' ', '(', ')', '[', ']') }.filter { it.isNotEmpty() }
+
 /** Con más diferencia que esta, la grabación es otra y las marcas de tiempo irían descolocadas. */
 private const val MISMA_GRABACION_S = 3.0
 

@@ -1,6 +1,7 @@
 package org.arviko.music.telegram
 
 import org.drinkless.tdlib.TdApi
+import org.arviko.music.data.alfabetico
 
 enum class TipoChat { CANAL, GRUPO, BOT }
 
@@ -43,11 +44,11 @@ class RepoChats(private val puerto: Puerto) {
         val chats = ids.mapNotNull { id ->
             runCatching { puerto.enviarRespetandoEspera(TdApi.GetChat(id)) }.getOrNull()?.let { c -> chatTgDe(c, esBot(c)) }
         }
-        val porNombre = compareBy<ChatTg> { it.titulo.lowercase() }
+        fun de(tipo: TipoChat) = chats.filter { it.tipo == tipo }.alfabetico { it.titulo }
         return ListaChats(
-            canales = chats.filter { it.tipo == TipoChat.CANAL }.sortedWith(porNombre),
-            grupos = chats.filter { it.tipo == TipoChat.GRUPO }.sortedWith(porNombre),
-            bots = chats.filter { it.tipo == TipoChat.BOT }.sortedWith(porNombre),
+            canales = de(TipoChat.CANAL),
+            grupos = de(TipoChat.GRUPO),
+            bots = de(TipoChat.BOT),
         )
     }
 
@@ -68,6 +69,20 @@ class RepoChats(private val puerto: Puerto) {
 
     suspend fun chat(id: Long): ChatTg? =
         puerto.enviarRespetandoEspera(TdApi.GetChat(id)).let { chatTgDe(it, esBot(it)) }
+
+    /** Un canal por su nombre público, sin unirse a él. null si no se puede enseñar. */
+    suspend fun publico(nombre: String): ChatTg? = chatTgDe(puerto.enviarRespetandoEspera(TdApi.SearchPublicChat(nombre)))
+
+    suspend fun estoyDentro(id: Long): Boolean {
+        val canal = puerto.enviarRespetandoEspera(TdApi.GetChat(id)).type as? TdApi.ChatTypeSupergroup ?: return false
+        return when (val s = puerto.enviarRespetandoEspera(TdApi.GetSupergroup(canal.supergroupId)).status) {
+            is TdApi.ChatMemberStatusCreator, is TdApi.ChatMemberStatusAdministrator, is TdApi.ChatMemberStatusMember -> true
+            is TdApi.ChatMemberStatusRestricted -> s.isMember
+            else -> false
+        }
+    }
+
+    suspend fun unirse(id: Long): Boolean = puerto.enviarRespetandoEspera(TdApi.JoinChat(id)) is TdApi.ChatJoinResultSuccess
 
     suspend fun cuantosAudios(id: Long): Int =
         puerto.enviarRespetandoEspera(TdApi.GetChatMessageCount(id, null, TdApi.SearchMessagesFilterAudio(), false)).count

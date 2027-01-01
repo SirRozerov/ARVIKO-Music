@@ -24,5 +24,8 @@ internal fun meterEnRecorrido(orden: List<Int>, en: Int, cuantas: Int, detrasDe:
 
 internal fun moverEnRecorrido(orden: List<Int>, desde: Int, hasta: Int): List<Int> = orden.toMutableList().apply { add(hasta, removeAt(desde)) }
 
+/** La actual si se queda; si no, la próxima que se quede o, si ya no hay más adelante, la primera. Null si no queda ninguna. */
+internal fun proximaQueQueda(orden: List<Int>, actual: Int, queda: (Int) -> Boolean): Int? = orden.drop(orden.indexOf(actual).coerceAtLeast(0)).firstOrNull(queda) ?: orden.firstOrNull(queda)
+
 /** Mezcla que empieza por la elegida: si cayera en medio, las de delante no sonarían hasta dar la vuelta. */
 internal fun mezclarDesde(total: Int, primera: Int): List<Int> = listOf(primera) + (0 until total).filter { it != primera }.shuffled()

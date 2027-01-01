@@ -77,4 +77,41 @@ class AudiosTest {
         assertNull(r.siguienteDesde)
         assertTrue(puerto.de<TdApi.GetChatHistory>().isEmpty())
     }
+
+    @Test fun buscaEnTodoElCanalYSigueDondeSeQuedo() = runBlocking {
+        val paginas = mapOf(0L to (listOf(mensajeAudio(9, 90, "Sol"), mensajeAudio(9, 80, guardable = false)) to 50L), 50L to (listOf(mensajeAudio(9, 40, "Sol 2")) to 0L))
+        val puerto = PuertoFalso { f ->
+            when (f) {
+                is TdApi.GetChat -> canal(9, "Radio")
+                is TdApi.SearchChatMessages -> paginas.getValue(f.fromMessageId).let { (m, sigue) -> TdApi.FoundChatMessages(3, m.toTypedArray(), sigue) }
+                else -> error(400, "no")
+            }
+        }
+        val repo = RepoAudios(puerto)
+        val una = repo.buscar(9, "sol", minimo = 1)
+        assertEquals(listOf(90L), una.audios.map { it.mensajeId })
+        assertEquals(50L, una.siguienteDesde)
+        val resto = repo.buscar(9, "sol", desde = 50)
+        assertEquals(listOf(40L), resto.audios.map { it.mensajeId })
+        assertNull(resto.siguienteDesde)
+        assertTrue(puerto.de<TdApi.SearchChatMessages>().all { it.query == "sol" && it.filter is TdApi.SearchMessagesFilterAudio })
+    }
+
+    @Test fun buscarRespetaElContenidoProtegido() = runBlocking {
+        val puerto = PuertoFalso { f -> if (f is TdApi.GetChat) canal(9, "X", protegido = true) else error(400, "no") }
+        assertTrue(RepoAudios(puerto).buscar(9, "sol").audios.isEmpty())
+        assertTrue(puerto.de<TdApi.SearchChatMessages>().isEmpty())
+    }
+
+    @Test fun filtraSinTildesYEnCualquierOrden() {
+        val audios = listOf(mensajeAudio(9, 2, "Chica de piedra volcánica", "Hans & Shen"), mensajeAudio(9, 1, "Cascanueces", "Shxn")).map { audioDe(it)!! }
+        assertEquals(listOf(2L), filtrarAudios(audios, " shen VOLCANICA ").map { it.mensajeId })
+        assertEquals(2, filtrarAudios(audios, "  ").size)
+        assertTrue(filtrarAudios(audios, "neru").isEmpty())
+    }
+
+    @Test fun juntarNoRepiteYVaDeNuevoAViejo() {
+        fun a(vararg ids: Long) = ids.map { audioDe(mensajeAudio(9, it))!! }
+        assertEquals(listOf(5L, 4L, 3L, 1L), juntarAudios(a(4, 1), a(5, 4, 3)).map { it.mensajeId })
+    }
 }

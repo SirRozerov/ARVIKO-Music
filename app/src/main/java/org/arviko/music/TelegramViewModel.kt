@@ -27,6 +27,8 @@ import org.arviko.music.telegram.NuevasDeChat
 import org.arviko.music.telegram.TipoChat
 import org.arviko.music.telegram.claveDe
 import org.arviko.music.telegram.errorParaMostrar
+import org.arviko.music.telegram.filtrarAudios
+import org.arviko.music.telegram.juntarAudios
 import org.arviko.music.telegram.hayCuentaDeTelegram
 
 sealed interface CargaChats {
@@ -42,6 +44,7 @@ data class AudiosDeChat(
     val cargando: Boolean = false,
     val terminado: Boolean = false,
     val error: ErrorUi? = null,
+    val busqueda: String = "",
 )
 
 sealed interface Progreso {
@@ -50,6 +53,9 @@ sealed interface Progreso {
     data class Bajando(val bajado: Long, val total: Long) : Progreso
     data class Fallo(val texto: String) : Progreso
 }
+
+/** Lo que se sabe del canal del artista que se está mirando. */
+data class CanalDeArtista(val nombre: String, val chat: ChatTg? = null, val dentro: Boolean = false, val entrando: Boolean = false, val fallo: String? = null)
 
 data class CanalNuevo(val titulo: String, val resultado: NuevasDeChat)
 
@@ -60,6 +66,10 @@ sealed interface Revision {
 }
 
 private const val DESCARGAS_A_LA_VEZ = 2
+/** Lo que se espera desde la última letra, para no pedirle a Telegram una búsqueda por cada una. */
+private const val PAUSA_AL_ESCRIBIR_MS = 450L
+/** Unas 300 canciones: de sobra para un rato, sin pedirle a Telegram un canal enorme entero. */
+private const val PAGINAS_DE_TODO = 10
 
 class TelegramViewModel(app: Application) : AndroidViewModel(app) {
     // Perezoso: TDLib solo arranca cuando una pantalla de Telegram (o la revisión al abrir) lo necesita.
@@ -76,6 +86,12 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _audios = MutableStateFlow(AudiosDeChat())
     val audios: StateFlow<AudiosDeChat> = _audios
+    private val _hallados = MutableStateFlow(AudiosDeChat())
+    val hallados: StateFlow<AudiosDeChat> = _hallados
+    private val _encontradas = MutableStateFlow<List<AudioTg>>(emptyList())
+    /** Todo lo que salió en las búsquedas de este canal: lo elegido en una sigue elegido al buscar otra cosa. */
+    val encontradas: StateFlow<List<AudioTg>> = _encontradas
+    private var buscandoEnCanal: Job? = null
     val elegidas = MutableStateFlow<Set<ClaveAudio>>(emptySet())
 
     private val _progreso = MutableStateFlow<Map<ClaveAudio, Progreso>>(emptyMap())
@@ -101,11 +117,13 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
     private var yaPregunto = false
     private var buscandoNuevas: Job? = null
 
+    private var intento: Job? = null
+
     private fun intentar(bloque: suspend () -> Unit) {
         if (ocupado.value) return
         ocupado.value = true
         error.value = null
-        viewModelScope.launch {
+        intento = viewModelScope.launch {
             try { bloque() } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 val u = errorParaMostrar(e)
                 error.value = u
@@ -115,6 +133,7 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun limpiarError() { error.value = null; finEsperaMs.value = 0L }
+    fun dejarIntento() { intento?.cancel(); limpiarError() }
 
     fun enviarTelefono(numero: String) = intentar { tg.enviarTelefono(numero) }
     fun enviarCodigo(codigo: String) = intentar { tg.enviarCodigo(codigo) }
@@ -128,9 +147,11 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
             val limpio = tg.cerrarSesion()
             _chats.value = CargaChats.Cargando
             _audios.value = AudiosDeChat()
+            olvidarBusqueda()
             elegidas.value = emptySet()
             elegidosParaRevisar.value = emptySet()
             anuncio.value = null
+            canalDeArtista.value = null
             _fichas.value = emptyList()
             novedades.value = emptyList()
             alDia.clear()
@@ -172,6 +193,43 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    val canalDeArtista = MutableStateFlow<CanalDeArtista?>(null)
+    private var viendoArtista: Job? = null
+
+    /** Busca el canal público de un artista y trae sus canciones, sin unirse a él. */
+    fun verArtista(nombre: String) {
+        val antes = canalDeArtista.value
+        if (antes?.nombre == nombre && antes.chat != null) { abrirChat(antes.chat.id); return }
+        viendoArtista?.cancel()
+        canalDeArtista.value = CanalDeArtista(nombre)
+        viendoArtista = viewModelScope.launch {
+            canalDeArtista.value = try {
+                esperarSesion()
+                val chat = tg.canalPublico(nombre)
+                if (chat?.tipo != TipoChat.CANAL) CanalDeArtista(nombre, fallo = "Este canal solo se puede oír en Telegram.")
+                else { abrirChat(chat.id); CanalDeArtista(nombre, chat, dentro = tg.estoyDentro(chat.id)) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { CanalDeArtista(nombre, fallo = errorParaMostrar(e).texto) }
+        }
+    }
+
+    fun reconectar() = tg.reconectar()
+
+    /** Solo se llama cuando la persona toca «Unirme al canal». */
+    fun unirmeAlCanal() {
+        val antes = canalDeArtista.value ?: return
+        val chat = antes.chat ?: return
+        if (antes.dentro || antes.entrando) return
+        canalDeArtista.value = antes.copy(entrando = true)
+        viewModelScope.launch {
+            var dentro = false
+            try {
+                dentro = tg.unirse(chat.id)
+                if (!dentro) aviso.value = "Telegram no te dejó entrar ahora. Prueba desde Telegram."
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { aviso.value = errorParaMostrar(e).texto }
+            canalDeArtista.update { if (it?.nombre == antes.nombre) it.copy(dentro = dentro, entrando = false) else it }
+        }
+    }
+
     fun revisarEsteCanal(chat: ChatTg, activar: Boolean) {
         viewModelScope.launch {
             try {
@@ -186,6 +244,7 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
     fun abrirChat(chatId: Long) {
         if (_audios.value.chatId == chatId) return
         _audios.value = AudiosDeChat(chatId = chatId)
+        olvidarBusqueda()
         elegidas.value = emptySet()
         cargarMasAudios()
         anuncio.value = null
@@ -202,14 +261,40 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
         if (id < 0) org.arviko.music.telegram.SinGuardar.audio(id)?.let(::claveDe)
         else getApplication<App>().library.dao.telegramSongs().firstOrNull { it.songId == id }?.let { ClaveAudio(it.chatId, it.messageId) }
 
-    /** Pone la canción y, detrás, las demás del canal. Si ya es la que suena, la pausa o la sigue. */
-    fun escuchar(a: AudioTg) {
+    /** Pone la canción y, detrás, las demás de [entre] o, sin ella, las del canal. Si ya es la que suena, la pausa o la sigue. */
+    fun escuchar(a: AudioTg, entre: List<AudioTg>? = null) {
         val player = getApplication<App>().player
         viewModelScope.launch {
-            val lista = _audios.value.audios.takeIf { a in it } ?: listOf(a)
+            trayendoMas?.cancel()
+            val lista = (entre ?: _audios.value.audios).takeIf { a in it } ?: listOf(a)
             val cola = tg.paraEscuchar(lista)
             val i = lista.indexOf(a)
             if (player.state.value.currentId == cola[i].id) player.togglePlay() else player.play(cola, i)
+        }
+    }
+
+    private var trayendoMas: Job? = null
+
+    /** Pone el canal desde el principio y va añadiendo detrás las que aún no se habían cargado, mientras siga siendo esa la cola. */
+    fun escucharTodo(chatId: Long) {
+        val player = getApplication<App>().player
+        val abierto = _audios.value.takeIf { it.chatId == chatId && it.audios.isNotEmpty() } ?: return
+        val lista = abierto.audios
+        trayendoMas?.cancel()
+        trayendoMas = viewModelScope.launch {
+            val cola = tg.paraEscuchar(lista)
+            player.play(cola, 0)
+            var desde = abierto.siguienteDesde
+            // Recién abierta la app, el reproductor tarda un momento en conectarse y la cola aún se ve vacía.
+            withTimeoutOrNull(10_000) { player.state.first { cola[0].id in it.queueIds } } ?: return@launch
+            val puestas = lista.mapTo(HashSet()) { it.mensajeId }
+            repeat(PAGINAS_DE_TODO) {
+                val pagina = try { tg.audiosDe(chatId, desde ?: return@launch) } catch (e: CancellationException) { throw e } catch (e: Exception) { return@launch }
+                desde = pagina.siguienteDesde
+                val mas = tg.paraEscuchar(pagina.audios.filter { puestas.add(it.mensajeId) })
+                if (cola[0].id !in player.state.value.queueIds) return@launch
+                if (mas.isNotEmpty()) player.addToQueue(mas)
+            }
         }
     }
 
@@ -247,6 +332,44 @@ class TelegramViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 _audios.update { if (it.chatId == actual.chatId) it.copy(cargando = false, error = errorParaMostrar(e)) else it }
             }
+        }
+    }
+
+    private fun olvidarBusqueda() {
+        buscandoEnCanal?.cancel()
+        _hallados.value = AudiosDeChat()
+        _encontradas.value = emptyList()
+    }
+
+    /** Enseña al momento lo que ya está cargado y lo completa con lo que Telegram encuentra en todo el canal. */
+    fun buscarEnCanal(chatId: Long, texto: String) {
+        val q = texto.trim()
+        val antes = _hallados.value
+        if (antes.chatId == chatId && antes.busqueda == q) return
+        buscandoEnCanal?.cancel()
+        if (q.isEmpty()) { _hallados.value = AudiosDeChat(); return }
+        val cargados = _audios.value.takeIf { it.chatId == chatId }?.audios.orEmpty()
+        _hallados.value = AudiosDeChat(chatId, filtrarAudios(cargados, q), cargando = true, busqueda = q)
+        buscandoEnCanal = viewModelScope.launch { delay(PAUSA_AL_ESCRIBIR_MS); traerHallados() }
+    }
+
+    fun cargarMasHallados() {
+        val actual = _hallados.value
+        if (actual.busqueda.isEmpty() || actual.cargando || actual.terminado) return
+        _hallados.value = actual.copy(cargando = true, error = null)
+        buscandoEnCanal = viewModelScope.launch { traerHallados() }
+    }
+
+    private suspend fun traerHallados() {
+        val actual = _hallados.value
+        fun siSigue(cambio: (AudiosDeChat) -> AudiosDeChat) = _hallados.update { if (it.chatId == actual.chatId && it.busqueda == actual.busqueda) cambio(it) else it }
+        try {
+            esperarSesion()
+            val pagina = tg.buscarAudios(actual.chatId, actual.busqueda, actual.siguienteDesde ?: 0L)
+            siSigue { it.copy(audios = juntarAudios(it.audios, pagina.audios), siguienteDesde = pagina.siguienteDesde, terminado = pagina.siguienteDesde == null, cargando = false) }
+            _encontradas.update { juntarAudios(it, pagina.audios) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            siSigue { it.copy(cargando = false, error = errorParaMostrar(e)) }
         }
     }
 

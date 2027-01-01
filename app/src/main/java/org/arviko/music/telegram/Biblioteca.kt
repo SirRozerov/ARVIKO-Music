@@ -77,6 +77,19 @@ fun extensionDeMime(mime: String): String = when (mime.lowercase()) {
     else -> "mp3"
 }
 
+/** Android 10 o más no deja guardar en Música nada que no diga ser audio, y algunos canales suben canciones como «application/octet-stream». */
+fun mimeParaGuardar(mime: String, nombreArchivo: String): String {
+    if (mime.startsWith("audio/", ignoreCase = true)) return mime
+    return when (nombreArchivo.substringAfterLast('.', "").lowercase()) {
+        "m4a", "m4b", "mp4" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "ogg", "oga", "opus" -> "audio/ogg"
+        "flac" -> "audio/flac"
+        "wav" -> "audio/x-wav"
+        else -> "audio/mpeg"
+    }
+}
+
 // Lista cerrada: en «Mr. Big» lo que va tras el punto no es una extensión.
 private val EXTENSIONES = setOf("mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "wav", "wma", "mka", "mp4", "webm", "aif", "aiff", "amr", "3gp", "mid")
 
@@ -103,7 +116,7 @@ class ImportadorAudio(
     suspend fun registrar(audio: AudioTg, rutaBajada: String, portadaRuta: String?): Long {
         idDeDescargada(audio.chatId, audio.mensajeId)?.let { return it }
         val origen = File(rutaBajada)
-        val songId = destino.guardar(nombreSeguro(audio.nombreArchivo, audio.mime, audio.titulo), audio.mime.ifBlank { "audio/mpeg" }, audio.titulo, audio.artista, origen)
+        val songId = destino.guardar(nombreSeguro(audio.nombreArchivo, audio.mime, audio.titulo), mimeParaGuardar(audio.mime, audio.nombreArchivo), audio.titulo, audio.artista, origen)
         val portada = portadaRuta?.let { copiarPortada(it, "tg_${audio.chatId}_${audio.mensajeId}") }
         dao.putTelegramSong(
             TelegramSong(audio.chatId, audio.mensajeId, songId, audio.titulo, audio.artista, audio.duracionSeg * 1000L, portada, System.currentTimeMillis()),

@@ -1,0 +1,54 @@
+{
+  "artistas": [
+    {
+      "nombre": "UNEDUKATED",
+      "descripcion": "Nacido en La Habana, hijo del mundo. Decodificando la señal divina desde 2022, cuando salió a la escena bajo el nombre UNEDUKATED. Es un artista multidisciplinario independiente que busca crear un nuevo sonido en Latinoamérica.",
+      "foto": "unedukated.jpg",
+      "telegram": "https://t.me/uneducat3d",
+      "youtube": "https://youtube.com/@unedukateddd",
+      "instagram": "https://instagram.com/unedukated_",
+      "muestras": [
+        {
+          "titulo": "RANGO",
+          "archivo": "rango.mp3",
+          "bytes": 1916400
+        },
+        {
+          "titulo": "MALDITO",
+          "archivo": "maldito.mp3",
+          "bytes": 2804566
+        },
+        {
+          "titulo": "*****/INSOMNIA",
+          "archivo": "insomnia.mp3",
+          "bytes": 2771136
+        }
+      ]
+    },
+    {
+      "nombre": "Shxn 𖤐",
+      "descripcion": "Shen Li, a.k.a. Shxn, es un artista musical cubano de 18 años de edad representante mayormente de los géneros del trap, rock alternativo, R&B y baladas. Inspirado en artistas como Joji, Suei, Lil Peep, Lil Tracy, etc. Perteneciente al movimiento underground de la isla se ha ganado un lugar dentro del público más joven.",
+      "foto": "shxn.jpg",
+      "telegram": "https://t.me/shxnmusic",
+      "youtube": "https://youtube.com/@shxn___",
+      "spotify": "https://open.spotify.com/artist/320xKtIsJT3WZlqmsWOARo",
+      "muestras": [
+        {
+          "titulo": "BYE </3",
+          "archivo": "bye.mp3",
+          "bytes": 2940838
+        },
+        {
+          "titulo": "Poeta",
+          "archivo": "poeta.mp3",
+          "bytes": 2372813
+        },
+        {
+          "titulo": "cascanueces",
+          "archivo": "cascanueces.mp3",
+          "bytes": 2110357
+        }
+      ]
+    }
+  ]
+}

@@ -219,6 +219,12 @@ class ColaYErroresTest {
         assertTrue(deRed.map(::motivoDeError).toString(), motivoDeError(deRed[0]).contains("Sin internet") && motivoDeError(deRed[3]).contains("Wi-Fi"))
     }
 
+    @Test fun unaMuestraQueNoEstaEnLaWebNoSeConfundeConNoTenerInternet() {
+        val falta = motivoDeError(androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+        assertEquals(NO_DISPONIBLE_AHORA, falta)
+        assertFalse(falta == motivoDeError(androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+    }
+
     @Test fun elSegundoToqueRapidoVuelveAReproducir() {
         arrancar(); poner(listOf(buena(1)))
         hasta("suena") { p.isPlaying }

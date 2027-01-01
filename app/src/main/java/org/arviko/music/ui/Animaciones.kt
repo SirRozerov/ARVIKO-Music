@@ -31,14 +31,33 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val PASO_NS = 33_333_333L
+
+/**
+ * Lo que hay que dormir tras el cuadro [ahora] para dibujar unos 30 por segundo, que se ven igual de seguidos y gastan la mitad.
+ * Se apunta a marcas fijas del reloj: si cada animación llevara su propia cuenta, entre dos ya obligarían a pintar los 60.
+ */
+internal fun hastaElPaso(ahora: Long): Long = ((((ahora + PASO_NS / 2) / PASO_NS + 1) * PASO_NS - ahora) / 1_000_000 - 8).coerceAtLeast(1)
+
+internal suspend fun cuadroAlPaso(antes: Long): Long {
+    if (antes > 0) delay(hastaElPaso(antes))
+    return withFrameNanos { it }
+}
 
 // Mismas animaciones que ARVIKO Connect: todas por graphicsLayer, cortas, y quietas con «teléfono antiguo» o sin animaciones en Android.
 
 @Composable
 fun Modifier.aparecer(indice: Int, entrando: Boolean = true): Modifier {
-    if (sinAnimaciones()) return this
-    var hecho by rememberSaveable { mutableStateOf(!entrando) }
+    val entra = remember { entrando }
+    if (!entra || sinAnimaciones()) return this
+    var hecho by rememberSaveable { mutableStateOf(false) }
     val avance = remember { Animatable(if (hecho) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (hecho) return@LaunchedEffect
@@ -52,6 +71,14 @@ fun Modifier.aparecer(indice: Int, entrando: Boolean = true): Modifier {
     }
 }
 
+/** Solo entra animado lo de la primera pantalla: al bajar deprisa, lo demás saldría en blanco mientras aparece. */
+@Composable
+internal fun rememberEntrando(lista: ScrollableState, hay: Boolean): Boolean {
+    var entrando by remember { mutableStateOf(true) }
+    LaunchedEffect(lista, hay) { if (hay) { withTimeoutOrNull(600) { snapshotFlow { lista.isScrollInProgress }.first { it } }; entrando = false } }
+    return entrando
+}
+
 private const val ESCALA_PULSADO = 0.94f
 
 // Escucha el dedo en la pasada Initial sin consumirlo: el clic sigue siendo del botón y arrastrar una lista no hunde ni vibra.
@@ -62,7 +89,8 @@ fun Modifier.pulsable(activo: Boolean = true): Modifier {
     val quieta = sinAnimaciones()
     var pulsado by remember { mutableStateOf(false) }
     val escala by animateFloatAsState(if (pulsado && !quieta) ESCALA_PULSADO else 1f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "pulsable")
-    return this.then(if (quieta) Modifier else Modifier.graphicsLayer { scaleX = escala; scaleY = escala })
+    // La capa va siempre: si aparece o se quita al cambiar «Teléfono lento», Compose no vuelve a pintar el fondo del botón.
+    return this.graphicsLayer { scaleX = escala; scaleY = escala }
         .pointerInput(Unit) {
             awaitEachGesture {
                 val abajo = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

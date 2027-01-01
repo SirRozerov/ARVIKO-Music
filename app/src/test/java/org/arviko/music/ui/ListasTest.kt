@@ -113,6 +113,25 @@ class ListasTest {
         assertEquals(true, cerrada)
     }
 
+    @Test fun seleccionarTodasMarcaSoloLoQueSaleAlBuscar() {
+        ver { AnadirCancionesScreen(vm, lista) {} }
+        esperar("salen todas") { hay("Cinco") }
+        assertEquals("sin buscar no sale el botón", false, hay("Seleccionar todas"))
+        regla.onNodeWithText("Cuatro").performClick()
+        regla.onNode(hasSetTextAction()).performTextInput("artista")
+        esperar("no cuenta las que ya están en la lista") { hay("Seleccionar todas (2)") }
+        regla.onNodeWithText("Seleccionar todas (2)").performClick()
+        esperar("no repite la que ya estaba marcada") { hay("Añadir 2 canciones") && hay("Quitar la selección") }
+        foto("anadir-seleccionar-todas")
+        regla.onNodeWithText("Quitar la selección").performClick()
+        esperar("las quita") { hay("Seleccionar todas (2)") && !hay("Añadir 2 canciones") }
+        regla.onNodeWithText("Seleccionar todas (2)").performClick()
+        regla.onNode(hasSetTextAction()).performTextReplacement("uno")
+        esperar("lo marcado sigue al cambiar la búsqueda") { hay("Añadir 2 canciones") && !hay("Cinco") }
+        regla.onNodeWithText("Añadir 2 canciones").performClick()
+        esperar("entran todas, sin repetir") { canciones().sorted() == listOf(1L, 2L, 3L, 4L, 5L) }
+    }
+
     // El diálogo completo lleva un campo de texto, y con Robolectric un campo dentro de un diálogo nunca queda en reposo: se prueba el aviso solo.
     @Test fun avisaSiLaCancionYaEsta() {
         val cuatro = app.library.songs.value.take(4)

@@ -15,12 +15,15 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import androidx.compose.ui.graphics.asAndroidBitmap
+import org.arviko.music.data.Accesorio
+import org.arviko.music.data.Baile
 import org.arviko.music.data.Letras
 import org.arviko.music.data.Linea
 import org.arviko.music.data.formatDuration
 import org.arviko.music.ui.MascotMood
-import org.arviko.music.ui.fotograma
+import org.arviko.music.ui.LADO_DE_ARVIKO
+import org.arviko.music.ui.PRENDAS
+import org.arviko.music.ui.PintorArviko
 import org.arviko.music.ui.manchaDe
 import org.arviko.music.ui.pincelInter
 import kotlin.math.PI
@@ -38,6 +41,7 @@ enum class FormaClip(val nombre: String, val ancho: Int, val alto: Int) { Vertic
 class EscenaClip(
     val titulo: String, val artista: String, val portada: Bitmap?, val onda: FloatArray?, val lineas: List<Linea>,
     val inicioMs: Long, val duraMs: Long, val cancionMs: Long, val trozo: FloatArray? = null, val texto: String = "",
+    val baile: Baile = Baile.Normal, val accesorios: Set<Accesorio> = emptySet(),
 )
 
 const val MAX_TEXTO = 60
@@ -57,7 +61,6 @@ private fun cortes(t: String): List<Int> {
 
 private const val ANCHO = 360f
 private const val PASO_DE_LINEA_MS = 400f
-private const val BAILE_MS = 200L
 private const val VUELTA_DEL_DISCO_MS = 5_000f
 private const val AZUL = 0xFF0A6CFF.toInt()
 
@@ -65,7 +68,7 @@ private fun mezcla(a: Float, b: Float, t: Float) = a + (b - a) * t
 private fun conAlfa(color: Int, alfa: Float) = (color and 0xFFFFFF) or ((((color ushr 24) * alfa).toInt().coerceIn(0, 255)) shl 24)
 
 /** Dibuja cada instante del video en unidades de 360 de ancho. La vista previa y el archivo usan este mismo dibujo. */
-class DibujoClip(private val context: Context, private val escena: EscenaClip, private val estilo: EstiloClip, internal val forma: FormaClip, private val tema: TemaClip, anchoPx: Int = forma.ancho, altoPx: Int = forma.alto) {
+class DibujoClip(private val context: Context, private val escena: EscenaClip, private val estilo: EstiloClip, internal val forma: FormaClip, private val tema: TemaClip, anchoPx: Int = forma.ancho, altoPx: Int = forma.alto) : DibujoDeVideo {
     private val escala = anchoPx / ANCHO
     private val alto = altoPx / escala
     private val cuadrado = forma == FormaClip.Cuadrado
@@ -96,6 +99,8 @@ class DibujoClip(private val context: Context, private val escena: EscenaClip, p
         EstiloClip.Disco -> LetraCantada(if (cuadrado) 16f else 21f, 0, 0, 0f, false, 0.5f)
     }
 
+    // Antes que el disco y lo que no se mueve, porque los dos dibujan a ARVIKO al crearse.
+    private val arviko = PintorArviko().apply { vestir(null, escena.accesorios.map(PRENDAS::getValue)) }
     private val quieto: Bitmap = Bitmap.createBitmap(anchoPx, altoPx, Bitmap.Config.ARGB_8888)
     private val disco: Bitmap? = if (estilo == EstiloClip.Disco) hacerDisco() else null
 
@@ -103,7 +108,7 @@ class DibujoClip(private val context: Context, private val escena: EscenaClip, p
 
     fun pintar(c: Canvas, tMs: Long) = pintar(c, tMs.toFloat())
 
-    fun pintar(c: Canvas, tMs: Float) {
+    override fun pintar(c: Canvas, tMs: Float) {
         val t = tMs.coerceIn(0f, escena.duraMs.toFloat())
         c.drawBitmap(quieto, 0f, 0f, null)
         c.save()
@@ -175,10 +180,10 @@ class DibujoClip(private val context: Context, private val escena: EscenaClip, p
         return x to if (estilo == EstiloClip.Letra) (if (cuadrado) 316f else 576f) else if (cuadrado) 9f else 26f
     }
 
-    // Ampliada de antemano, cada postura se puede mover fracciones de píxel; ampliándola al vuelo saltaría de píxel en píxel.
-    private val posturas by lazy {
-        val px = (ladoMascota() * escala).toInt()
-        List(MascotMood.Dancing.fotogramas) { i -> Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { Canvas(it).drawBitmap(fotograma(MascotMood.Dancing, i).asAndroidBitmap(), null, Rect(0, 0, px, px), SIN_FILTRO) } }
+    private fun arviko(c: Canvas, x: Float, y: Float, lado: Float, mood: MascotMood, q: Float) {
+        c.save(); c.translate(x, y); c.scale(lado / LADO_DE_ARVIKO, lado / LADO_DE_ARVIKO)
+        arviko.pintar(c, mood, q, escena.baile)
+        c.restore()
     }
 
     /** Pone un dibujo ya hecho a su tamaño, con [x] e [y] en unidades del video. */
@@ -192,10 +197,7 @@ class DibujoClip(private val context: Context, private val escena: EscenaClip, p
 
     private fun marca(c: Canvas, t: Float) {
         val (x, y) = sitioDeMarca()
-        val lado = ladoMascota()
-        val cuadro = (t / BAILE_MS % MascotMood.Dancing.fotogramas).toInt()
-        val salto = abs(sin(t / BAILE_MS * PI.toFloat() / 2)) * lado * 0.06f
-        enPixeles(c, posturas[cuadro], x, y - salto, fino)
+        arviko(c, x, y, ladoMascota(), MascotMood.Dancing, t / escena.baile.duraMs % 1f)
     }
 
     private fun pincel(tam: Float, peso: Int, color: Int, junta: Float = 0f) = pincelInter(context, tam, peso, color, junta)
@@ -239,7 +241,7 @@ class DibujoClip(private val context: Context, private val escena: EscenaClip, p
         if (b == null) {
             c.drawRect(sitio, Paint().apply { color = AZUL })
             val aire = sitio.width() * 0.14f
-            c.drawBitmap(fotograma(MascotMood.Headphones, 5).asAndroidBitmap(), null, RectF(sitio.left + aire, sitio.top + aire, sitio.right - aire, sitio.bottom - aire), SIN_FILTRO)
+            arviko(c, sitio.left + aire, sitio.top + aire, sitio.width() - 2 * aire, MascotMood.Headphones, MascotMood.Headphones.quieto)
         } else {
             val corte = minOf(b.width, b.height)
             c.drawBitmap(b, Rect((b.width - corte) / 2, (b.height - corte) / 2, (b.width + corte) / 2, (b.height + corte) / 2), sitio, fino)
@@ -418,5 +420,5 @@ class DibujoClip(private val context: Context, private val escena: EscenaClip, p
 
     internal fun focoDeLetra(t: Float) = letra?.foco(t)
 
-    private companion object { val SIN_FILTRO = Paint().apply { isFilterBitmap = false }; const val AIRE_PX = 4 }
+    private companion object { const val AIRE_PX = 4 }
 }

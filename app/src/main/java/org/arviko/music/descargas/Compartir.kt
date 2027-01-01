@@ -40,6 +40,7 @@ class ServidorCompartir(private val origen: OrigenArchivos, val codigo: String =
     private val fallos = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(MAX_A_LA_VEZ))
     private var socket: ServerSocket? = null
+    private val abiertas = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
     var puerto: Int = 0
         private set
     @Volatile var enviados: Int = 0
@@ -53,7 +54,8 @@ class ServidorCompartir(private val origen: OrigenArchivos, val codigo: String =
             while (isActive) {
                 val c = try { s.accept() } catch (_: SocketException) { break }
                 // Si el otro teléfono corta a la mitad, escribir falla: sin atraparlo se cerraba la app entera.
-                launch { runCatching { atender(c) } }
+                abiertas += c
+                launch { runCatching { atender(c) }; abiertas -= c }
             }
         }
         return puerto
@@ -62,10 +64,13 @@ class ServidorCompartir(private val origen: OrigenArchivos, val codigo: String =
     fun parar() {
         runCatching { socket?.close() }
         alcance.cancel()
+        // Cancelar no corta un envío a medias: sin cerrarlo, el otro teléfono seguiría bajando después de salir de la pantalla.
+        abiertas.forEach { runCatching { it.close() } }
     }
 
     private fun atender(c: Socket) = c.use {
-        c.soTimeout = 30_000
+        // Los navegadores abren conexiones por adelantado y no dicen nada: esperarlas mucho deja sin sitio a quien sí pide.
+        c.soTimeout = 5_000
         val quien = c.inetAddress.hostAddress.orEmpty()
         // El puerto se abre en todas las redes del teléfono, también en los datos móviles y la VPN: solo se atiende a los de casa.
         if (!RedLocal.esDeCasa(quien) || (fallos[quien] ?: 0) >= MAX_FALLOS) return

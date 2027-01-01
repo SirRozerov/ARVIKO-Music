@@ -7,7 +7,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "playlist")
-data class PlaylistEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val coverPath: String? = null, val orden: Int = 0)
+data class PlaylistEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val coverPath: String? = null, val orden: Int = 0, val foto: String? = null) {
+    /** La foto que eligió la persona va delante; sin ella, la del canal. */
+    val portada get() = foto ?: coverPath
+}
 
 @Entity(tableName = "telegram_song", primaryKeys = ["chatId", "messageId"], indices = [Index("songId")])
 data class TelegramSong(
@@ -43,7 +46,10 @@ data class PlaylistItem(val playlistId: Long, val position: Int, val songId: Lon
 data class Favorite(@PrimaryKey val songId: Long, val addedAt: Long)
 
 @Entity(tableName = "play", indices = [Index("songId"), Index("playedAt")])
-data class Play(@PrimaryKey(autoGenerate = true) val id: Long = 0, val songId: Long, val playedAt: Long, val listenedMs: Long = -1)
+data class Play(@PrimaryKey(autoGenerate = true) val id: Long = 0, val songId: Long, val playedAt: Long, val listenedMs: Long = -1, @ColumnInfo(defaultValue = "") val titulo: String = "", @ColumnInfo(defaultValue = "") val artista: String = "")
+
+/** Lo que se sabe de una canción en el historial. Sin nombre: nunca se vio, o la persona la ocultó. */
+data class NombreGuardado(val songId: Long, val titulo: String, val artista: String)
 
 data class PlayCount(val songId: Long, val total: Int)
 
@@ -84,6 +90,7 @@ interface MusicDao {
     suspend fun nextPosition(id: Long): Int
 
     @Query("UPDATE playlist SET coverPath = :path WHERE id = :id") suspend fun setPlaylistCover(id: Long, path: String?)
+    @Query("UPDATE playlist SET foto = :ruta WHERE id = :id") suspend fun ponerFoto(id: Long, ruta: String?): Int
 
     @Query("SELECT * FROM telegram_song") suspend fun telegramSongs(): List<TelegramSong>
     @Query("SELECT * FROM telegram_song WHERE chatId = :chatId AND messageId = :messageId")
@@ -93,6 +100,7 @@ interface MusicDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putTelegramSong(s: TelegramSong)
 
     @Query("SELECT * FROM song_edit") suspend fun songEdits(): List<SongEdit>
+    @Query("SELECT * FROM song_edit") fun songEditsFlow(): Flow<List<SongEdit>>
     @Query("SELECT * FROM song_edit WHERE songId = :id") suspend fun songEdit(id: Long): SongEdit?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putSongEdit(e: SongEdit)
     @Query("DELETE FROM song_edit WHERE songId = :id") suspend fun deleteSongEdit(id: Long)
@@ -113,6 +121,8 @@ interface MusicDao {
     fun mostPlayedSince(since: Long): Flow<List<PlayCount>>
     @Query("SELECT * FROM play") fun allPlays(): Flow<List<Play>>
     @Query("DELETE FROM play") suspend fun clearHistory()
+    @Query("SELECT DISTINCT songId, titulo, artista FROM play") suspend fun nombresGuardados(): List<NombreGuardado>
+    @Query("UPDATE play SET titulo = :titulo, artista = :artista WHERE songId = :songId") suspend fun ponerNombre(songId: Long, titulo: String, artista: String)
 
     @Query("SELECT * FROM playlist ORDER BY orden, id") suspend fun todasLasListas(): List<PlaylistEntity>
     @Query("SELECT * FROM playlist_item ORDER BY playlistId, position") suspend fun todoLoDeLasListas(): List<PlaylistItem>
@@ -121,6 +131,18 @@ interface MusicDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addFavorites(l: List<Favorite>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addSongEdits(l: List<SongEdit>)
     @Insert suspend fun addPlays(l: List<Play>)
+
+    /** Una canción borrada del teléfono sigue contando en los resúmenes por su nombre; el de una oculta se olvida, para que no aparezca ahí si luego la borran. */
+    @Transaction
+    suspend fun ponerNombresAlDia(aLaVista: Map<Long, Song>, ocultas: Set<Long>) {
+        val guardados = nombresGuardados()
+        for ((id, filas) in guardados.groupBy { it.songId }) {
+            val titulo: String; val artista: String
+            val s = aLaVista[id]
+            if (s != null) { titulo = s.title; artista = s.artist } else if (id in ocultas) { titulo = ""; artista = "" } else continue
+            if (filas.any { it.titulo != titulo || it.artista != artista }) ponerNombre(id, titulo, artista)
+        }
+    }
 
     /** Una lista nueva va siempre al final. */
     @Transaction
@@ -161,7 +183,7 @@ interface MusicDao {
     }
 }
 
-@Database(entities = [PlaylistEntity::class, PlaylistItem::class, Favorite::class, Play::class, TelegramSong::class, SongEdit::class], version = 5, exportSchema = false)
+@Database(entities = [PlaylistEntity::class, PlaylistItem::class, Favorite::class, Play::class, TelegramSong::class, SongEdit::class], version = 7, exportSchema = false)
 abstract class MusicDb : RoomDatabase() {
     abstract fun dao(): MusicDao
 
@@ -201,7 +223,18 @@ abstract class MusicDb : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `playlist` ADD COLUMN `foto` TEXT")
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `play` ADD COLUMN `titulo` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `play` ADD COLUMN `artista` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(context: Context): MusicDb =
-            Room.databaseBuilder(context, MusicDb::class.java, "music.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+            Room.databaseBuilder(context, MusicDb::class.java, "music.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
     }
 }

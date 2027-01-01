@@ -23,7 +23,7 @@ fun CopiaAjustes(vm: MusicViewModel) {
     val guardar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let(vm::guardarCopia) }
     val abrir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::recuperarCopia) }
     val trabajando = estado == EstadoCopia.Trabajando
-    SettingsRow(Ico.Download, "Guardar una copia", if (trabajando) "Un momento…" else "Listas, favoritas, historial, letras y los cambios que hiciste a tus canciones, en un archivo") {
+    SettingsRow(Ico.Download, "Guardar una copia", if (trabajando) "Un momento…" else "Listas, favoritas, historial, letras, cambios en tus canciones, monedas, bailes, lo que ocultaste y fotos que pusiste, en un archivo") {
         if (!trabajando) runCatching { guardar.launch("ARVIKO-Music-copia-${java.time.LocalDate.now()}.zip") }.onFailure { sinSelector = true }
     }
     SettingsRow(Ico.Folder, "Recuperar una copia", "Elige el archivo que guardaste. Se suma a lo que ya tienes, no borra nada") {
@@ -49,7 +49,12 @@ internal fun textoDeCopia(r: ResultadoCopia): String {
         r.favoritas.takeIf { it > 0 }?.let { plural(it, "favorita", "favoritas") },
         r.reproducciones.takeIf { it > 0 }?.let { plural(it, "reproducción", "reproducciones") },
         r.cambios.takeIf { it > 0 }?.let { plural(it, "canción editada", "canciones editadas") },
+        r.letras.takeIf { it > 0 }?.let { plural(it, "letra", "letras") },
+        r.bailes.takeIf { it > 0 }?.let { plural(it, "baile", "bailes") },
         r.monedas.takeIf { it > 0 }?.let { plural(it, "moneda", "monedas") },
+        r.ocultas.takeIf { it > 0 }?.let { plural(it, "canción oculta", "canciones ocultas") },
+        r.carpetasOcultas.takeIf { it > 0 }?.let { plural(it, "carpeta oculta", "carpetas ocultas") },
+        "tu foto de fondo".takeIf { r.fondo },
     )
     val base = if (sumado.isEmpty()) "Ya tenías todo lo que se pudo recuperar." else "Recuperé ${sumado.joinToString(", ")}."
     return base + if (r.faltan > 0) "\n\n${if (r.faltan == 1) "Una canción de la copia no está" else "${r.faltan} canciones de la copia no están"} en este teléfono. Cuando las tengas, recupera la copia otra vez y se añaden." else ""

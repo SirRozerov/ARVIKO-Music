@@ -28,7 +28,7 @@ object Scanner {
         context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, arrayOf(col), "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, null)?.use { c ->
             while (c.moveToNext()) { val f = c.getString(0) ?: continue; counts[f] = (counts[f] ?: 0) + 1 }
         }
-        return counts.toList().sortedBy { it.first.lowercase() }
+        return counts.toList().alfabetico { it.first }
     }
 
     private fun pathOf(c: android.database.Cursor): String {
@@ -50,7 +50,7 @@ object Scanner {
         }
     }.getOrNull()
 
-    /** Con [todo], también lo que la biblioteca oculta: audios cortos y carpetas quitadas. */
+    /** Lo que la persona ocultó también sale: lo aparta [Library]. Con [todo], salen además los audios cortos. */
     fun scan(context: Context, todo: Boolean = false): List<Song> {
         val result = ArrayList<Song>()
         val projection = arrayOf(
@@ -59,7 +59,6 @@ object Scanner {
             MediaStore.Audio.Media.DATE_ADDED,
         ) + listOfNotNull(folderColumn, MediaStore.Audio.Media.TRACK, MediaStore.Audio.Media.DATE_MODIFIED, MediaStore.Audio.Media.DISPLAY_NAME)
         val minMs = if (!todo && Settings.hideShort.value) Settings.minSeconds.value * 1000L else 0L
-        val excluded = Settings.excluded.value
         // Lo que la persona sacó de un reel lo quiere ver aunque dure segundos.
         val deVideos = if (minMs > 0) DeVideos(context).ids else emptySet()
         val sinTope = if (deVideos.isEmpty()) "" else " OR ${MediaStore.Audio.Media._ID} IN (${deVideos.joinToString(",")})"
@@ -71,7 +70,6 @@ object Scanner {
             val cambio = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             val pista = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             while (c.moveToNext()) {
-                if (!todo && folderColumn != null && c.getString(7) in excluded) continue
                 val artist = c.getString(2)?.takeUnless { it == "<unknown>" }?.let(::conTildes) ?: "Artista desconocido"
                 result += Song(c.getLong(0), c.getString(1)?.let(::conTildes) ?: "Sin título", artist, c.getString(3)?.let(::conTildes) ?: "", c.getLong(4), c.getLong(5), c.getLong(6), pathOf(c), modifiedAt = c.getLong(cambio), pista = c.getInt(pista))
             }

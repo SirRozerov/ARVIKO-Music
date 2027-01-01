@@ -63,6 +63,7 @@ class ClienteTd(private val contexto: Context) : Puerto {
             is TdApi.UpdateAuthorizationState -> alCambiarAutorizacion(o.authorizationState)
             is TdApi.UpdateConnectionState -> _enlace.value = o.state
             is TdApi.UpdateFile -> _archivos.tryEmit(o.file)
+            else -> rechazoDeVerificacion(o)?.let { r -> synchronized(candado) { cliente }?.send(r) { } }
         }
     }
 
@@ -112,6 +113,13 @@ class ClienteTd(private val contexto: Context) : Puerto {
             .forEach { cliente?.send(TdApi.SetAutoDownloadSettings(apagado, it)) { } }
     }
 
+    /** TDLib espacia sus reintentos: tras un corte largo tardaba minutos en volver. Avisarle de la red le hace probar ya. */
+    fun reconectar() { if (_enlace.value.hayQueReconectar()) conectarDeNuevo() }
+
+    private fun conectarDeNuevo() { cliente?.send(TdApi.SetNetworkType(TdApi.NetworkTypeOther())) { } }
+
+    private suspend fun <T : TdApi.Object> entrar(f: TdApi.Function<T>) = pasoDeEntrada(f, _estado, ::conectarDeNuevo)
+
     @Suppress("UNCHECKED_CAST")
     override suspend fun <T : TdApi.Object> enviar(f: TdApi.Function<T>): T = suspendCancellableCoroutine { cont: CancellableContinuation<T> ->
         val c = cliente ?: return@suspendCancellableCoroutine cont.resumeWithException(ErrorTelegram(500, "Sin cliente"))
@@ -121,10 +129,10 @@ class ClienteTd(private val contexto: Context) : Puerto {
         }
     }
 
-    suspend fun enviarTelefono(numero: String) { enviarRespetandoEspera(TdApi.SetAuthenticationPhoneNumber(numero, null)) }
-    suspend fun enviarCodigo(codigo: String) { enviarRespetandoEspera(TdApi.CheckAuthenticationCode(codigo)) }
-    suspend fun enviarClave2fa(clave: String) { enviarRespetandoEspera(TdApi.CheckAuthenticationPassword(clave)) }
-    suspend fun pedirQr() { enviarRespetandoEspera(TdApi.RequestQrCodeAuthentication(LongArray(0))) }
+    suspend fun enviarTelefono(numero: String) { entrar(TdApi.SetAuthenticationPhoneNumber(numero, null)) }
+    suspend fun enviarCodigo(codigo: String) { entrar(TdApi.CheckAuthenticationCode(codigo)) }
+    suspend fun enviarClave2fa(clave: String) { entrar(TdApi.CheckAuthenticationPassword(clave)) }
+    suspend fun pedirQr() { entrar(TdApi.RequestQrCodeAuthentication(LongArray(0))) }
 
     /** true si Telegram cerró la sesión como es debido; false si no hubo red y se borró solo lo local. */
     suspend fun cerrarSesion(): Boolean {
